@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { unzipSync, zipSync } from 'fflate';
 import { API_BASE_URL, apiFetch } from '../api/client';
 import RoomChat from '../components/RoomChat';
+import { createHeldKeyTracker, isTextEntryElement, releaseTextEntryFocus } from '../features/room-ui/inputFocus';
 import SocialSidebar from '../components/SocialSidebar';
 import { getLocalLibraryFolder, getLocalLibraryGame, getLocalLibraryGames, getLocalLibraryGamesForRoomSystem, readLocalLibraryFile } from '../localLibraryDb';
 import { registerRuntimeRelease, takeRuntimeRelease } from '../features/localLibrary/storage/runtimeFileRegistry';
@@ -894,6 +895,9 @@ export default function RoomPage() {
   const [vipKickstartBusy, setVipKickstartBusy] = useState(false);
   const [playstationBiosName, setPlaystationBiosName] = useState('');
   const [inputCaptured, setInputCaptured] = useState(false);
+  const [linkStall, setLinkStall] = useState(null);
+  const heldAmigaKeysRef = useRef(null);
+  if (!heldAmigaKeysRef.current) heldAmigaKeysRef.current = createHeldKeyTracker();
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [isScreenFullscreen, setIsScreenFullscreen] = useState(false);
   const [roomCodeCopied, setRoomCodeCopied] = useState(false);
@@ -1189,7 +1193,7 @@ export default function RoomPage() {
   const emulatorSrc = isPuaeAmiga
     ? `/amiga-aga/launcher.html?model=${isAmigaAga ? 'A1200' : 'A500'}&v=2026-11-10-cd32-3`
     : isAmigaLink
-    ? '/amiga/launcher.html?v=2026-11-23-serial-2'
+    ? '/amiga/launcher.html?v=2026-12-01-background-1'
     : isSegaConsole ? `/megadrive/launcher.html?system=${isMasterSystem ? 'mastersystem' : 'megadrive'}&v=2026-10-30-ra-4` : isNes ? '/nes/launcher.html?v=2026-10-31-ra-1' : isSnes ? '/snes/launcher.html?v=2026-10-31-ra-1' : isPcEngine ? '/pcengine/launcher.html?v=2026-08-04-1' : isX68000 ? '/x68000/launcher.html?v=2026-10-29-webx68k-2' : isPlayStation ? '/playstation/launcher.html?v=2026-07-07-1' : isBeetleSaturn ? '/webretro-saturn/index.html?core=yabause&nobundle&noautorefocus&v=2026-07-29-2' : isSaturn ? '/saturn/launcher.html?v=2026-07-27-3' : isC64 ? '/c64/launcher.html?v=2026-07-31-5' : isMsx ? '/msx/launcher.html?v=2026-09-25-webmsx-1' : isAtari8 ? atari8EmulatorSrc : isAtariSt ? '/atarist/launcher.html?v=2026-07-07-1' : isArcade ? '/arcade/launcher.html?v=2026-11-22-1' : isSpectrum ? '/spectrum/index.html?v=2026-08-03-1' : isCpcSystem ? '/emulator-cpcbox/index.html?v=2026-11-06-pad-2' : '/emulator/index.html?v=2026-06-01-1';
   const emulatorTitle = `${systemLabel} Emulator`;
   const acceptedMedia = isPuaeAmiga
@@ -2365,6 +2369,12 @@ export default function RoomPage() {
     function handleAmigaSerialOutput(event) {
       if (event.origin !== window.location.origin) return;
       if (event.source !== emulatorFrameRef.current?.contentWindow) return;
+      if (event.data?.type === 'amiga_link_stall') {
+        // The browser suspended this page long enough that the emulator could
+        // not run (e.g. tab freezing); the linked game may have lost sync.
+        setLinkStall({ ms: Number(event.data.ms) || 0, hidden: Boolean(event.data.hidden), at: Date.now() });
+        return;
+      }
       if (event.data?.type !== 'amiga_serial_out') return;
 
       const words = Array.from(event.data.words || event.data.bytes || [event.data.value], (value) => Number(value) & 0x3ff);
@@ -2824,6 +2834,9 @@ export default function RoomPage() {
   const handleAmigaPointerDown = useCallback((event) => {
     if (!isMouseComputer) return;
 
+    // preventDefault() below also cancels the browser's focus change, so hand
+    // keyboard focus back from the chat box explicitly.
+    releaseTextEntryFocus();
     captureInput();
     const button = event.button === 2 ? 3 : 1;
     const payload = {
@@ -4308,6 +4321,7 @@ export default function RoomPage() {
           key: event.key,
           action: 'down',
         });
+        heldAmigaKeysRef.current.down(event.code, event.key);
 
         event.preventDefault();
         return;
@@ -4376,6 +4390,7 @@ export default function RoomPage() {
           key: event.key,
           action: 'up',
         });
+        heldAmigaKeysRef.current.up(event.code);
 
         event.preventDefault();
         return;
@@ -4420,12 +4435,36 @@ export default function RoomPage() {
       }
     }
 
+    // Key-ups stop reaching the emulator once focus moves to the chat box or
+    // away from the window, so release whatever Amiga keys are still held.
+    function releaseHeldAmigaKeys() {
+      heldAmigaKeysRef.current.releaseAll((code, key) => {
+        forwardInputToEmulator({ type: 'amiga_keyboard', player: 1, code, key, action: 'up' });
+      });
+    }
+
+    function handleFocusIn(event) {
+      if (isTextEntryElement(event.target)) releaseHeldAmigaKeys();
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'hidden') releaseHeldAmigaKeys();
+    }
+
     window.addEventListener('keydown', handleHostKeyDown, true);
     window.addEventListener('keyup', handleHostKeyUp, true);
+    if (isAmigaFamily) {
+      document.addEventListener('focusin', handleFocusIn);
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      window.addEventListener('blur', releaseHeldAmigaKeys);
+    }
 
     return () => {
       window.removeEventListener('keydown', handleHostKeyDown, true);
       window.removeEventListener('keyup', handleHostKeyUp, true);
+      document.removeEventListener('focusin', handleFocusIn);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', releaseHeldAmigaKeys);
     };
   }, [activePartyPlayer, addInputDebug, canControlLocalEmulator, forwardInputToEmulator, isAmigaFamily, isAtari8, isHost, isMsx, isSharedCpcParty]);
 
@@ -7784,6 +7823,19 @@ export default function RoomPage() {
       setRoomToasts((items) => items.filter((item) => item.id !== id));
     }, toast.duration || 5000);
   }, []);
+
+  useEffect(() => {
+    if (!linkStall) return;
+    const seconds = Math.max(1, Math.round(linkStall.ms / 1000));
+    addLog(`Amiga Link: emulator was suspended by the browser for ${seconds}s${linkStall.hidden ? ' while hidden' : ''}`);
+    pushRoomToast({
+      kind: 'info',
+      icon: '⚠',
+      title: `Your Amiga was paused for ${seconds}s`,
+      detail: `${linkStall.hidden ? 'The browser suspended this tab in the background.' : 'The browser stopped running this page.'} If the linked game lost its connection, restart the link from the game's own menu.`,
+      duration: 9000,
+    });
+  }, [addLog, linkStall, pushRoomToast]);
 
   const dismissRoomToast = useCallback((id) => {
     setRoomToasts((items) => items.filter((item) => item.id !== id));

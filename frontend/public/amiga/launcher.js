@@ -186,6 +186,13 @@ window.getAmigaSerialDiagnostics = () => ({
   hooked: serialDiagnostics.hooked,
   inputPath: serialDiagnostics.inputPath,
   log: serialDiagnostics.log.slice(),
+  background: serialDiagnostics.background ? {
+    mode: serialDiagnostics.background.mode,
+    steppedTicks: serialDiagnostics.background.steppedTicks,
+    steppedFrames: serialDiagnostics.background.steppedFrames,
+    maxTickGapMs: serialDiagnostics.background.maxTickGapMs,
+    stalls: serialDiagnostics.background.stalls.slice(),
+  } : null,
   streams: Object.fromEntries(Object.entries(serialDiagnostics.streams).map(([stage, words]) => [stage, words.slice()])),
 });
 
@@ -255,6 +262,162 @@ function writeSerialToEmulator(words) {
   postToEmulator({ cmd: "ser:", bytes });
   recordSerial("emuIn", bytes);
 }
+
+// ---------------------------------------------------------------------------
+// Background execution for Link Play.
+//
+// vAmigaWeb only advances emulation from requestAnimationFrame. Browsers stop
+// rAF for hidden pages (another tab, minimised window, window fully covered by
+// another app), so the Amiga froze while the remote Amiga kept running and its
+// game timed out waiting for replies. Serial words were still delivered (they
+// queue in vAmiga's input buffer), but nothing consumed or answered them.
+//
+// A dedicated worker's timers keep firing in hidden pages, so a 20 ms worker
+// tick computes the frames vAmiga is due whenever its own rAF loop has gone
+// quiet. vAmiga paces frames against wall-clock time (wasm_draw_one_frame), so
+// this neither speeds the machine up nor double-steps when both run. Nothing
+// is rendered while stepping; the next rAF draws the current frame as usual.
+// When the browser suspends the page entirely (e.g. tab freezing), the gap is
+// detected and reported to the room page as a stall.
+// ---------------------------------------------------------------------------
+const BACKGROUND_TICK_MS = 20;
+const RAF_STALE_MS = 50;
+const STALL_REPORT_MS = 1000;
+const backgroundRunner = {
+  worker: null,
+  timer: 0,
+  mode: "off",
+  rafWindow: null,
+  lastRafAt: 0,
+  lastProgressAt: 0,
+  lastTickAt: 0,
+  steppedTicks: 0,
+  steppedFrames: 0,
+  maxTickGapMs: 0,
+  stalls: [],
+};
+serialDiagnostics.background = backgroundRunner;
+
+function emulatorWindow() {
+  return getVAmigaFrame()?.contentWindow || null;
+}
+
+function emulatorWantsToRun(frameWindow) {
+  // vAmiga clears stop_request_animation_frame in wasm_run() and sets it in
+  // wasm_halt() (pause button, menu pause, kickstart/disk changes).
+  return Boolean(frameWindow?.Module?._wasm_draw_one_frame) && frameWindow.stop_request_animation_frame === false;
+}
+
+function noteProgress(frameWindow, now, source) {
+  const gap = backgroundRunner.lastProgressAt ? now - backgroundRunner.lastProgressAt : 0;
+  backgroundRunner.lastProgressAt = now;
+  if (gap < STALL_REPORT_MS) return;
+  const stall = {
+    at: Math.round(now),
+    ms: Math.round(gap),
+    hidden: frameWindow.document.visibilityState === "hidden" || document.visibilityState === "hidden",
+    source,
+  };
+  backgroundRunner.stalls.push(stall);
+  if (backgroundRunner.stalls.length > 50) backgroundRunner.stalls.shift();
+  window.parent.postMessage({ type: "amiga_link_stall", ...stall }, window.location.origin);
+}
+
+function trackEmulatorRaf(frameWindow) {
+  if (backgroundRunner.rafWindow === frameWindow) return;
+  backgroundRunner.rafWindow = frameWindow;
+  const onFrame = () => {
+    if (backgroundRunner.rafWindow !== frameWindow) return;
+    const now = frameWindow.performance.now();
+    backgroundRunner.lastRafAt = now;
+    if (emulatorWantsToRun(frameWindow)) noteProgress(frameWindow, now, "raf");
+    else backgroundRunner.lastProgressAt = 0;
+    frameWindow.requestAnimationFrame(onFrame);
+  };
+  frameWindow.requestAnimationFrame(onFrame);
+}
+
+function backgroundTick() {
+  const frameWindow = emulatorWindow();
+  if (!frameWindow?.Module) return;
+  trackEmulatorRaf(frameWindow);
+
+  const now = frameWindow.performance.now();
+  if (backgroundRunner.lastTickAt) {
+    backgroundRunner.maxTickGapMs = Math.max(backgroundRunner.maxTickGapMs, Math.round(now - backgroundRunner.lastTickAt));
+  }
+  backgroundRunner.lastTickAt = now;
+
+  if (!emulatorWantsToRun(frameWindow)) {
+    backgroundRunner.lastProgressAt = 0;
+    return;
+  }
+  // vAmiga's own rAF loop is running: leave scheduling and rendering to it.
+  if (now - backgroundRunner.lastRafAt < RAF_STALE_MS) return;
+
+  noteProgress(frameWindow, now, "worker");
+  const Module = frameWindow.Module;
+  backgroundRunner.steppedTicks += 1;
+  if (Module._wasm_is_worker_built?.()) {
+    Module._wasm_worker_run();
+    return;
+  }
+  // Same as vAmiga's calculate_and_render() without the canvas render: run
+  // the frames that are due by wall-clock time (normally 0 or 1 per tick).
+  let behind = Module._wasm_draw_one_frame(now);
+  if (behind < 0) return;
+  backgroundRunner.steppedFrames += 1;
+  // vAmiga's rAF loop may already have queued catch-up frames with setTimeout
+  // (counted in its queued_executes global); they still run later, so only
+  // execute what is not already queued, exactly like vAmiga's own loop.
+  behind -= Math.max(0, Number(frameWindow.queued_executes) || 0);
+  while (behind > 0) {
+    Module._wasm_execute();
+    backgroundRunner.steppedFrames += 1;
+    behind -= 1;
+  }
+}
+
+function startBackgroundRunner() {
+  if (backgroundRunner.worker || backgroundRunner.timer) return;
+  try {
+    const source = "let t=0;onmessage=(e)=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data);};";
+    const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+    const worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    worker.onmessage = () => {
+      try { backgroundTick(); } catch (error) { console.error("Link Play background tick failed", error); }
+    };
+    worker.postMessage(BACKGROUND_TICK_MS);
+    backgroundRunner.worker = worker;
+    backgroundRunner.mode = "worker";
+  } catch (error) {
+    // No worker (blocked by policy): fall back to a page timer, which browsers
+    // throttle in hidden tabs, so background execution will be degraded.
+    console.warn("Link Play background worker unavailable", error);
+    backgroundRunner.mode = "timer";
+    backgroundRunner.timer = window.setInterval(() => {
+      try { backgroundTick(); } catch (tickError) { console.error(tickError); }
+    }, BACKGROUND_TICK_MS);
+  }
+}
+
+// Workers and timers die with this launcher document (leaving the room or
+// reloading the emulator frame removes it); stop them explicitly as well.
+function stopBackgroundRunner() {
+  backgroundRunner.worker?.terminate();
+  backgroundRunner.worker = null;
+  if (backgroundRunner.timer) window.clearInterval(backgroundRunner.timer);
+  backgroundRunner.timer = 0;
+  backgroundRunner.rafWindow = null;
+  if (backgroundRunner.mode !== "unavailable") backgroundRunner.mode = "off";
+}
+
+window.addEventListener("pagehide", stopBackgroundRunner);
+window.addEventListener("pageshow", (event) => {
+  // Restored from the back/forward cache with the emulator still loaded.
+  if (event.persisted && emulatorStarted) startBackgroundRunner();
+});
 
 function insertPendingFileIntoDf0(loadId) {
   window.setTimeout(() => {
@@ -339,6 +502,7 @@ function startEmulator() {
   );
 
   ensureSerialHooks();
+  startBackgroundRunner();
   window.setTimeout(sendKickstartToEmulator, 800);
   window.setTimeout(sendPendingFileToEmulator, 1000);
   window.setInterval(connectNestedAmigaAudio, 1000);

@@ -325,3 +325,110 @@ subtests pass; the frontend production build passes with existing warnings. Both
 the normal two-browser shared-room check and the blocked-handshake/reload variant
 pass. The migration regression initially caught the SQLite inspection rollback;
 that issue is fixed and the existing-schema upgrade now passes on repeated runs.
+
+## Stability, focus and chat fixes (2026-12-01)
+
+Prepared on branch `fix/link-play-stability`; not committed or deployed.
+
+### Emulator stopped when the tab was hidden
+
+**Root cause.** vAmigaWeb advances emulation only from `requestAnimationFrame`.
+Browsers stop rAF for hidden pages: another tab, a minimised window, or a window
+fully covered by another app (Chrome on Windows treats that as hidden). There is
+no pause-on-blur code anywhere; a window that is visible but unfocused kept running.
+Measured with `run-background.mjs` on the unchanged code, side A hidden only:
+5 s / 30 s tab hidden gave 1.7 M / 1.4 M emulated CPU cycles in total (normal is
+~7.1 M per second), and a 20 s minimise gave 0. Serial delivery stayed word-exact
+(nothing was lost in transport; words queued in vAmiga's input buffer), but the
+visible side timed out and the ping-pong chain broke. So the failure was
+**desynchronisation from a frozen emulator, not data loss**. Left long enough,
+vAmiga's 8096-word input buffer would eventually overflow as well.
+
+**Fix** (`public/amiga/launcher.js`, used only by `amiga_link`). A tiny dedicated
+worker posts a tick every 20 ms (worker timers are not throttled in hidden pages).
+When vAmiga's own rAF loop has been quiet for 50 ms and vAmiga is running
+(`stop_request_animation_frame === false`, so the pause button and halts are
+respected), the tick calls `_wasm_draw_one_frame(now)` and `_wasm_execute()` for the
+frames that are due, the same as vAmiga's loop but without the canvas render. Pacing
+is wall-clock based inside vAmiga, so the machine neither speeds up nor double-steps.
+The serial bridge, 9-bit path and WASM are unchanged. Gaps over 1 s (page frozen or
+discarded by the browser) are recorded in `getAmigaSerialDiagnostics().background.stalls`
+and posted as `amiga_link_stall`. The room shows a toast saying the Amiga was paused
+and the link may need restarting in-game.
+
+**After the fix** (`run-background.mjs`, headed Chrome 158, side A hidden, B visible):
+tab hidden 5 s, 30 s and 60 s, minimised 30 s, unfocused 10 s, six 2-second hide/show
+cycles, then hidden 330 s. A's CPU rate matched B's throughout, the ping-pong chain was
+intact (no mismatch across about 17,500 words each way), and delivery was word-exact.
+The only $00 kick-off in each run is word 0, the boot byte that starts the chain, so no
+link timeout occurred. In one run a worker tick gap reached 841 ms during the minimise
+and A ran about 8% slow for that phase without breaking the chain; a repeat run's
+minimise ran at full speed.
+
+The worker never runs a frame twice: it and vAmiga's rAF loop share the page's single
+thread, it only steps when rAF has been quiet for 50 ms, and vAmiga's wall-clock pacing
+returns nothing to do once frames are current. It also subtracts vAmiga's own queued
+catch-up frames (`queued_executes`) so frames already scheduled by rAF are not run
+again. The worker belongs to the launcher document, so it ends when the room is left or
+the emulator frame reloads, and it is also terminated explicitly on `pagehide`.
+Diagnostics are counters only (`getAmigaSerialDiagnostics().background`); there is no
+background console logging apart from an error if a tick throws.
+
+### Chat did not release input back to the game
+
+**Root cause** (shared room page, not vAmiga). On mouse computers (Amiga family,
+Atari ST, X68000) the game canvas calls `preventDefault()` on `pointerdown` so clicks
+go to the emulated mouse. That also cancels the browser's focus change, so after
+clicking the chat box, clicking the game left focus in the chat input, and the
+keyboard handler ignores keys whose target is an input. Toggling capture through
+the menu "fixed" it only because that moved focus to a button. Verified in Chrome:
+with the handler, focus stays in the input; without it, focus moves to `<body>`.
+
+**Fix** (`RoomPage.jsx`, helpers in `features/room-ui/inputFocus.js`). Pressing
+the game screen now blurs a focused text field. Amiga keys still held when focus moves to
+a text field, the window loses focus or the tab is hidden get a key-up, which prevents
+stuck keys. Typing in chat is still never forwarded. Gamepad polling is unchanged and
+is not gated on chat focus. It stops only while the game menu is open, which is where
+chat lives on screens narrower than 1280 px.
+
+### Link Play classification
+
+Already correct: `amiga_link` rooms are always created as `multiplayer` (the
+backend rejects solo), so `isSoloMode` is false. Chat shows beside the game at
+1280 px or wider and in the menu otherwise; RetroAchievements is not offered.
+No change was needed.
+
+### Tests
+
+- Unit: `src/features/room-ui/inputFocus.test.js`. Full frontend suite 268/268 and
+  production build pass (run Vitest from PowerShell; in Git Bash every suite fails
+  to load with "failed to find the runner", an environment issue).
+- `two-tabs.html` + `run-background.mjs <outDir> [phases]` run in a **headed** Chrome.
+  Headless Chrome never reports a page as hidden.
+- `run-chat-focus.mjs <tokens.json>` drives two browsers through the real room,
+  signaling chat and WebRTC. Passing checks: chat shown in both layouts, messages both
+  ways, typing sends no Amiga keys, a held key is released when chat takes focus, and
+  serial is word-exact while chatting. Known harness gap: when both disks load through
+  the room, the guest's library lookup does not match the test disk, so the end-to-end
+  run currently stops before the canvas-click and controller checks. Those checks
+  depend on a room with a game really loaded, so verify them manually (below).
+  Each run creates a room. On a fresh `local-backend.py` database the free daily
+  hosting allowance runs out after a few runs; start it again with a new work directory.
+
+### Manual checks with two remote players
+
+1. Start Link Play, race, then switch tab for 5 s, 30 s and 60 s on one side; race on.
+2. Alt-tab to Discord (maximised) for a minute; minimise and restore the browser.
+3. Leave one side in the background for more than 5 minutes.
+4. Click chat, type, press Enter, click the game: keyboard works without the menu.
+5. Hold accelerate, click chat: the car must not keep accelerating.
+6. With a controller, type in the side chat: the controller still drives the car.
+7. Normal PUAE Amiga and AGA rooms: load and play a game, and check their chat.
+
+### Limitations
+
+- A browser can still freeze or discard a long-hidden tab (e.g. Energy/Memory saver).
+  The stall is then detected and reported, but the game's link cannot be resynchronised
+  automatically; restart the link in the game.
+- Safari and Firefox background behaviour was not tested.
+- Worker ticks can still arrive late under heavy load (an 841 ms gap was seen while minimised).

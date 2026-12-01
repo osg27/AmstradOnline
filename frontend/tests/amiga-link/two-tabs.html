@@ -1,0 +1,51 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Amiga Link two-tab test</title>
+<style>body{margin:0;background:#111;color:#ddd;font:12px monospace}iframe{width:640px;height:512px;border:0;display:block}#s{padding:4px}</style>
+</head><body>
+<div id="s">loading</div>
+<iframe id="L" src="/amiga/launcher.html?v=linktest"></iframe>
+<script>
+// One real launcher per tab (?side=A|B). The two tabs are cross-wired over a
+// BroadcastChannel, so one side can be hidden (tab switch / minimise) while the
+// other stays visible - the same situation as two remote players over WebRTC.
+const params = new URLSearchParams(location.search);
+const side = params.get('side') || 'A';
+const game = params.get('game') || 'pingpong';
+const frame = document.getElementById('L');
+const channel = new BroadcastChannel('amiga-link-two-tabs');
+const wire = [];
+const visibility = [];
+document.addEventListener('visibilitychange', () => visibility.push({ t: Math.round(performance.now()), state: document.visibilityState }));
+const emu = () => frame.contentWindow?.document.getElementById('vAmigaWeb')?.contentWindow;
+window.linkTest = {
+  side,
+  wire,
+  visibility,
+  diag: () => frame.contentWindow.getAmigaSerialDiagnostics?.(),
+  cpu: () => { try { return emu()?.wasm_get_cpu_cycles?.() ?? null; } catch { return null; } },
+  send: (msg) => frame.contentWindow.postMessage(msg, location.origin),
+};
+addEventListener('message', (event) => {
+  if (event.source !== frame.contentWindow || event.data?.type !== 'amiga_serial_out') return;
+  const words = Array.from(event.data.words || []);
+  wire.push({ t: Math.round(performance.now()), dir: 'out', n: words.length });
+  channel.postMessage({ from: side, words });
+});
+channel.onmessage = ({ data }) => {
+  if (!data || data.from === side) return;
+  wire.push({ t: Math.round(performance.now()), dir: 'in', n: data.words.length });
+  linkTest.send({ type: 'amiga_serial_in', words: data.words });
+};
+async function boot() {
+  const kick = await fetch('/__linktest/kick.rom').then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  const name = game === 'pingpong' ? 'serial-pingpong.adf' : 'game.adf';
+  const disk = await fetch(`/__linktest/${name}`).then((r) => r.arrayBuffer());
+  if (kick) linkTest.send({ type: 'amiga_kickstart', bytes: new Uint8Array(kick) });
+  linkTest.send({ type: 'amiga_start' });
+  setTimeout(() => {
+    linkTest.send({ type: 'amiga_autoload', fileName: name, bytes: new Uint8Array(disk) });
+    document.getElementById('s').textContent = `side ${side}: kickstart=${kick ? 'local' : 'AROS'} game=${game}`;
+  }, 2500);
+}
+frame.addEventListener('load', () => setTimeout(boot, 1500), { once: true });
+</script></body></html>
