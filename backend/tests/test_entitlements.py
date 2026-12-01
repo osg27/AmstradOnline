@@ -256,3 +256,43 @@ def test_existing_rooms_migrate_without_losing_data(db):
     restored = get_room(code, db, host.id)
     assert restored.system == "cpc"
     assert restored.shared_link_game_id is None
+
+def test_atari_st_link_rooms_require_st_games_and_can_be_switched_off(db, monkeypatch):
+    from app.models.link_game import LinkGame
+    host = add_user(db, "st_link_host")
+    guest = add_user(db, "st_link_guest")
+    db.add(LinkGame(id="c" * 32, title="Stunt Car Racer ST", file_name="scr.st", sha256="d" * 64, size=737280, platform="atarist"))
+    db.add(LinkGame(id="e" * 32, title="Stunt Car Racer", file_name="scr.adf", sha256="f" * 64, size=901120))
+    db.commit()
+    room = create_room(RoomCreateRequest(system="atarist_link", shared_link_game_id="c" * 32), db, host.id)
+    joined = join_room(RoomJoinRequest(room_code=room.room_code), db, guest.id)
+    assert joined.system == "atarist_link" and joined.shared_link_game_id == "c" * 32
+    for system, game_id in [("atarist_link", "e" * 32), ("amiga_link", "c" * 32)]:
+        with pytest.raises(HTTPException) as error:
+            create_room(RoomCreateRequest(system=system, shared_link_game_id=game_id), db, host.id)
+        assert error.value.status_code == 422
+    with pytest.raises(HTTPException) as error:
+        create_room(RoomCreateRequest(system="atarist_link", hosting_mode="solo"), db, host.id)
+    assert error.value.status_code == 400
+    monkeypatch.setenv("ATARIST_LINK_ENABLED", "0")
+    with pytest.raises(HTTPException) as error:
+        create_room(RoomCreateRequest(system="atarist_link"), db, host.id)
+    assert error.value.status_code == 403
+    # Amiga Link Play is unaffected by the Atari ST switch.
+    assert create_room(RoomCreateRequest(system="amiga_link"), db, host.id).system == "amiga_link"
+
+
+def test_link_games_gain_platform_column_on_upgrade(db):
+    from sqlalchemy import inspect, text
+    from app.core.migrations import ensure_runtime_columns
+    from app.models.link_game import LinkGame
+    db.add(LinkGame(id="9" * 32, title="Old", file_name="old.adf", sha256="8" * 64, size=901120))
+    db.commit()
+    engine = db.get_bind()
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE link_games DROP COLUMN platform"))
+    ensure_runtime_columns(engine)
+    ensure_runtime_columns(engine)
+    assert "platform" in {column["name"] for column in inspect(engine).get_columns("link_games")}
+    db.expire_all()
+    assert db.get(LinkGame, "9" * 32).platform == "amiga"

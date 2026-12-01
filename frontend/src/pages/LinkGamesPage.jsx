@@ -4,6 +4,7 @@ import AppShell from '../components/AppShell';
 import { apiFetch } from '../api/client';
 import { normaliseFilename } from '../features/localLibrary/core/normalise';
 import { startSharedLinkRoom } from '../features/amiga/sharedLinkGames';
+import { ATARIST_LINK_ENABLED, LINK_PLATFORMS, linkPlatform, visibleLinkGames } from '../features/amiga/linkPlatforms';
 import '../features/amiga/link-games.css';
 
 export default function LinkGamesPage() {
@@ -17,6 +18,8 @@ export default function LinkGamesPage() {
   const [title, setTitle] = useState('');
   const [file, setFile] = useState(null);
   const [notes, setNotes] = useState('');
+  const [platform, setPlatform] = useState('amiga');
+  const uploadPlatform = LINK_PLATFORMS[platform];
   const isAdmin = localStorage.getItem('isAdmin') === 'true' || localStorage.getItem('isSuperAdmin') === 'true';
 
   useEffect(() => {
@@ -38,6 +41,7 @@ export default function LinkGamesPage() {
       body.append('title', title.trim());
       body.append('notes', notes.trim());
       body.append('file', file);
+      body.append('platform', platform);
       const game = await apiFetch('/auth/link-games', { method: 'POST', body });
       setGames((items) => [...items, game].sort((a, b) => a.title.localeCompare(b.title)));
       setTitle(''); setFile(null); setNotes(''); form.reset();
@@ -48,7 +52,7 @@ export default function LinkGamesPage() {
   async function play(game) {
     if (busy) return;
     setBusy(game.id); setError('');
-    try { await startSharedLinkRoom(game.id, navigate); }
+    try { await startSharedLinkRoom(game.id, navigate, linkPlatform(game)); }
     catch (err) { setError(err.message); setBusy(''); }
   }
 
@@ -61,28 +65,34 @@ export default function LinkGamesPage() {
     } catch (err) { setError(err.message); } finally { setBusy(''); }
   }
 
-  const shown = games.filter((game) => game.title.toLowerCase().includes(query.trim().toLowerCase()));
+  const shown = visibleLinkGames(games).filter((game) => game.title.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <AppShell>
       <section className="osg-link-games">
         <header className="osg-link-games-head">
-          <div><h1>Link Games</h1><p>Shared Amiga ADF games for two linked machines.</p></div>
-          {isAdmin ? <button type="button" onClick={() => setUploadOpen((open) => !open)} aria-expanded={uploadOpen}>{uploadOpen ? 'Close upload' : 'Upload ADF'}</button> : null}
+          <div><h1>Link Games</h1><p>Shared games for two linked machines{ATARIST_LINK_ENABLED ? ': Amiga, and Atari ST (experimental)' : ''}.</p></div>
+          {isAdmin ? <button type="button" onClick={() => setUploadOpen((open) => !open)} aria-expanded={uploadOpen}>{uploadOpen ? 'Close upload' : 'Upload game'}</button> : null}
         </header>
-        <p>Choose a game, host a room and share its code. Both players load the same disk automatically. Your saved A500 Kickstart is used on each machine.</p>
+        <p>Choose a game, host a room and share its code. Both players load the same disk automatically. Amiga games use each player's saved A500 Kickstart; Atari ST games use each player's saved TOS, or the built-in EmuTOS.</p>
         <p className="osg-link-games-note">Link Play is in testing. Use the game’s computer-link mode; game compatibility varies.</p>
         {error ? <p className="error" role="alert">{error}</p> : null}
         {isAdmin && uploadOpen ? (
           <form className="osg-link-upload" onSubmit={upload}>
             <h2>Add a shared game</h2>
-            <label>ADF disk<input type="file" accept=".adf" required disabled={Boolean(busy)} onChange={(event) => {
+            {ATARIST_LINK_ENABLED ? (
+              <label>Computer<select value={platform} disabled={Boolean(busy)} onChange={(event) => { setPlatform(event.target.value); setFile(null); }}>
+                <option value="amiga">Amiga</option>
+                <option value="atarist">Atari ST (experimental)</option>
+              </select></label>
+            ) : null}
+            <label>{uploadPlatform.fileLabel}<input key={platform} type="file" accept={uploadPlatform.accept} required disabled={Boolean(busy)} onChange={(event) => {
               const chosen = event.target.files?.[0] || null;
               setFile(chosen);
               if (chosen && !title) setTitle(normaliseFilename(chosen.name).cleanedTitle);
             }} /></label>
             <label>Game title<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} required disabled={Boolean(busy)} /></label>
             <label>Link instructions or notes<textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={500} disabled={Boolean(busy)} /></label>
-            <small>Upload a standard 880 KB ADF. It will be available to all signed-in players. Kickstart ROMs and WHDLoad archives are not accepted.</small>
+            <small>{uploadPlatform.hint} It will be available to all signed-in players.</small>
             <button type="submit" disabled={Boolean(busy) || !file || !title.trim()}>{busy === 'upload' ? 'Uploading...' : 'Publish game'}</button>
           </form>
         ) : null}
@@ -94,9 +104,9 @@ export default function LinkGamesPage() {
             {shown.map((game) => (
               <article key={game.id} className="osg-link-game-card">
                 <span className="osg-link-disk" aria-hidden="true"><i className="bi bi-floppy" /></span>
-                <div><span className="osg-link-format">AMIGA · ADF</span><h2>{game.title}</h2><p className="osg-link-file">{game.file_name}</p></div>
+                <div><span className="osg-link-format">{LINK_PLATFORMS[linkPlatform(game)].format}</span><h2>{game.title}</h2><p className="osg-link-file">{game.file_name}</p></div>
                 {game.notes ? <p>{game.notes}</p> : null}
-                <button type="button" disabled={Boolean(busy)} onClick={() => play(game)}>{busy === game.id ? 'Opening...' : 'Host Link Play'}</button>
+                <button type="button" disabled={Boolean(busy)} onClick={() => play(game)}>{busy === game.id ? 'Opening...' : linkPlatform(game) === 'atarist' ? 'Host Atari ST Link Play' : 'Host Link Play'}</button>
                 {isAdmin ? <button type="button" className="secondary" disabled={Boolean(busy)} onClick={() => remove(game)}>Remove from section</button> : null}
               </article>
             ))}

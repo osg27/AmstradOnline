@@ -1,0 +1,177 @@
+# Hatari (libretro, branch hitari2014-mercurial, base c605d3aa) browser serial bridge for Link Play.
+# Apply with: git -C hatari apply patches/hatari-serial-bridge.patch  (tools/hatari-build does this with SERIAL_PATCH=1)
+diff --git a/src/rs232.c b/src/rs232.c
+index 5dd90cb..8392818 100644
+--- a/src/rs232.c
++++ b/src/rs232.c
+@@ -52,6 +52,102 @@ static unsigned char InputBuffer_RS232[MAX_RS232INPUT_BUFFER];
+ static int InputBuffer_Head=0, InputBuffer_Tail=0;
+ static volatile bool bQuitThread = false;
+ 
++#ifdef __EMSCRIPTEN__
++/*-----------------------------------------------------------------------*/
++/*
++ * Browser serial bridge (Oldstylegaming Link Play).
++ *
++ * The desktop RS-232 path reads a host file from an SDL thread, which a
++ * single-threaded WASM build cannot run. When JavaScript enables the bridge,
++ * the USART instead talks to two bounded byte queues that JavaScript fills
++ * and drains between frames on the main thread:
++ *   hatari_serial_push(byte)  -> bytes received from the other machine
++ *   hatari_serial_pop()       <- bytes the emulated ST wrote to UDR (-1: none)
++ * MFP interrupts are raised exactly as the file path does: receive-buffer-full
++ * when a byte becomes available (and again after each UDR read while more are
++ * queued), transmit-buffer-empty after each UDR write. Order is preserved and
++ * overflowing bytes are counted, never reordered. Disabled by default, so
++ * normal Hatari behaviour is unchanged.
++ */
++#include <emscripten.h>
++#define RS232_BRIDGE_SIZE 8192
++static bool bBridge = false;
++static Uint8 BridgeIn[RS232_BRIDGE_SIZE], BridgeOut[RS232_BRIDGE_SIZE];
++static int BridgeInHead, BridgeInTail, BridgeOutHead, BridgeOutTail;
++static Uint32 BridgeRxTotal, BridgeTxTotal, BridgeRxLost, BridgeTxLost, BridgeUcrWrites;
++static int BridgeUcr = -1;
++
++static int Bridge_Count(int head, int tail)
++{
++	return (tail - head + RS232_BRIDGE_SIZE) % RS232_BRIDGE_SIZE;
++}
++
++EMSCRIPTEN_KEEPALIVE void hatari_serial_enable(int enable)
++{
++	bBridge = enable != 0;
++	BridgeInHead = BridgeInTail = BridgeOutHead = BridgeOutTail = 0;
++	BridgeRxTotal = BridgeTxTotal = BridgeRxLost = BridgeTxLost = 0;
++}
++
++EMSCRIPTEN_KEEPALIVE int hatari_serial_push(int byte)
++{
++	bool wasEmpty;
++	if (!bBridge)
++		return 0;
++	if (Bridge_Count(BridgeInHead, BridgeInTail) == RS232_BRIDGE_SIZE - 1)
++	{
++		BridgeRxLost++;
++		return 0;
++	}
++	wasEmpty = BridgeInHead == BridgeInTail;
++	BridgeIn[BridgeInTail] = (Uint8)byte;
++	BridgeInTail = (BridgeInTail + 1) % RS232_BRIDGE_SIZE;
++	BridgeRxTotal++;
++	/* A pending byte already has its interrupt; UDR reads re-raise it. */
++	if (wasEmpty)
++		MFP_InputOnChannel ( MFP_INT_RCV_BUF_FULL , 0 );
++	return 1;
++}
++
++EMSCRIPTEN_KEEPALIVE int hatari_serial_pop(void)
++{
++	int byte;
++	if (BridgeOutHead == BridgeOutTail)
++		return -1;
++	byte = BridgeOut[BridgeOutHead];
++	BridgeOutHead = (BridgeOutHead + 1) % RS232_BRIDGE_SIZE;
++	return byte;
++}
++
++/* Diagnostics: 0 UCR (-1 = never written), 1 baud from Timer D (0 = stopped),
++ * 2 RX queued, 3 TX queued, 4 RX total, 5 TX total, 6 RX lost, 7 TX lost,
++ * 8 RSR, 9 TSR, 10 bridge enabled, 11 UCR writes, 12 Timer D control,
++ * 13 Timer D data. */
++EMSCRIPTEN_KEEPALIVE int hatari_serial_get(int which)
++{
++	int cr = IoMem[0xfffa1d] & 0x07, dr = IoMem[0xfffa25];
++	static const int prescale[8] = { 0, 4, 10, 16, 50, 64, 100, 200 };
++	switch (which)
++	{
++		case 0: return BridgeUcr;
++		case 1: return cr ? 2457600 / (dr ? dr : 256) / 2 / 16 / prescale[cr] : 0;
++		case 2: return Bridge_Count(BridgeInHead, BridgeInTail);
++		case 3: return Bridge_Count(BridgeOutHead, BridgeOutTail);
++		case 4: return (int)BridgeRxTotal;
++		case 5: return (int)BridgeTxTotal;
++		case 6: return (int)BridgeRxLost;
++		case 7: return (int)BridgeTxLost;
++		case 8: return IoMem[0xfffa2b];
++		case 9: return IoMem[0xfffa2d];
++		case 10: return bBridge;
++		case 11: return (int)BridgeUcrWrites;
++		case 12: return cr;
++		case 13: return dr;
++	}
++	return -1;
++}
++#endif
++
+ #if HAVE_TERMIOS_H
+ 
+ #if !HAVE_CFMAKERAW
+@@ -449,6 +545,10 @@ void RS232_UnInit(void)
+  */
+ void RS232_HandleUCR(Sint16 ucr)
+ {
++#ifdef __EMSCRIPTEN__
++	BridgeUcr = ucr & 0xff;
++	BridgeUcrWrites++;
++#endif
+ #if HAVE_TERMIOS_H
+ 	int nCharSize;                   /* Bits per character: 5, 6, 7 or 8 */
+ 	int nStopBits;                   /* Stop bits: 0=0 bits, 1=1 bit, 2=1.5 bits, 3=2 bits */
+@@ -635,6 +735,25 @@ void RS232_SetFlowControl(Sint16 ctrl)
+  */
+ bool RS232_TransferBytesTo(Uint8 *pBytes, int nBytes)
+ {
++#ifdef __EMSCRIPTEN__
++	if (bBridge)
++	{
++		int i;
++		for (i = 0; i < nBytes; i++)
++		{
++			if (Bridge_Count(BridgeOutHead, BridgeOutTail) == RS232_BRIDGE_SIZE - 1)
++			{
++				BridgeTxLost++;
++				continue;
++			}
++			BridgeOut[BridgeOutTail] = pBytes[i];
++			BridgeOutTail = (BridgeOutTail + 1) % RS232_BRIDGE_SIZE;
++			BridgeTxTotal++;
++		}
++		MFP_InputOnChannel ( MFP_INT_TRN_BUF_EMPTY , 0 );
++		return true;
++	}
++#endif
+ #if !defined(WIIU) && !defined(VITA)
+ 	/* Make sure there's a RS-232 connection if it's enabled */
+ 	if (ConfigureParams.RS232.bEnableRS232)
+@@ -664,6 +783,19 @@ bool RS232_TransferBytesTo(Uint8 *pBytes, int nBytes)
+ bool RS232_ReadBytes(Uint8 *pBytes, int nBytes)
+ {
+ 	int i;
++#ifdef __EMSCRIPTEN__
++	if (bBridge)
++	{
++		if (Bridge_Count(BridgeInHead, BridgeInTail) < nBytes)
++			return false;
++		for (i = 0; i < nBytes; i++)
++		{
++			*pBytes++ = BridgeIn[BridgeInHead];
++			BridgeInHead = (BridgeInHead + 1) % RS232_BRIDGE_SIZE;
++		}
++		return true;
++	}
++#endif
+ #if !defined(WIIU) && !defined(VITA) && !defined(GEKKO)
+ 	/* Connected? */
+ 	if (hComIn && InputBuffer_Head != InputBuffer_Tail)
+@@ -688,6 +820,10 @@ bool RS232_ReadBytes(Uint8 *pBytes, int nBytes)
+  */
+ bool RS232_GetStatus(void)
+ {
++#ifdef __EMSCRIPTEN__
++	if (bBridge)
++		return BridgeInHead != BridgeInTail;
++#endif
+ #if !defined(WIIU) && !defined(VITA)
+ 	/* Connected? */
+ 	if (hComIn)

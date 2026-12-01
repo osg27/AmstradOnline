@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atari ST Link Play (experimental)</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+        color: #fff;
+        font-family: system-ui, sans-serif;
+      }
+
+      #atarist-screen {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        background: #000;
+        pointer-events: none;
+      }
+
+      #game {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: #000;
+      }
+
+      #game canvas,
+      #game .ejs_game,
+      #game .ejs_canvas,
+      #game .ejs_container {
+        max-width: 100% !important;
+        max-height: 100% !important;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="atarist-screen" width="640" height="480"></canvas>
+    <div id="game"></div>
+    <script>
+      // Serial-patched Hatari core (tools/hatari-build, SERIAL_PATCH=1), used only here.
+      // EmulatorJS looks a core up in EJS_paths by its file name *including* the
+      // ?v=<report buildStart> query, so register those exact keys.
+      (function () {
+        const cores = {
+          modern: "/emulatorjs/data/cores/hatari-link-wasm.data?v=st-link-2026-12-01-1",
+          legacy: "/emulatorjs/data/cores/hatari-link-legacy-wasm.data?v=st-link-2026-12-01-1",
+        };
+        const keysFor = (buildStart) => {
+          const v = encodeURIComponent(String(buildStart));
+          return { [`hatari-wasm.data?v=${v}`]: cores.modern, [`hatari-legacy-wasm.data?v=${v}`]: cores.legacy };
+        };
+        window.OSG_ATARIST_CORE_PATHS = {
+          "hatari-wasm.data": cores.modern,
+          "hatari-legacy-wasm.data": cores.legacy,
+          ...keysFor("2026-06-20T00:00:00+00:00"),
+        };
+        fetch("/emulatorjs/data/cores/reports/hatari.json", { cache: "no-store" })
+          .then((response) => response.json())
+          .then((report) => {
+            Object.assign(window.OSG_ATARIST_CORE_PATHS, keysFor(report.buildStart));
+            if (window.EJS_paths) Object.assign(window.EJS_paths, window.OSG_ATARIST_CORE_PATHS);
+          })
+          .catch(() => {});
+      })();
+    </script>
+    <script src="./launcher.js?v=st-link-2026-12-01-1"></script>
+    <script src="./link-bridge.js?v=st-link-2026-12-01-1"></script>
+  </body>
+</html>

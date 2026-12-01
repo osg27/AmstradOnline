@@ -14,6 +14,7 @@ const ADAPTERS = {
   pcengine: { label: 'PC Engine', fps: 60, audioGetter: 'getPcEngineAudioStream' },
   x68000: { label: 'X68000', fps: 60, audioGetter: 'getX68000AudioStream', fallbackAudioGetter: 'getPcEngineAudioStream' },
   atarist: { label: 'Atari ST', fps: 50, audioGetter: 'getAtariStAudioStream' },
+  atarist_link: { label: 'Atari ST', fps: 50, audioGetter: 'getAtariStAudioStream' },
   playstation: { label: 'PlayStation', fps: 60, audioGetter: 'getPlayStationAudioStream' },
   saturn: { label: 'Saturn', fps: 60, audioGetter: 'getSaturnAudioStream' },
   arcade: { label: 'Arcade', fps: 60, audioGetter: 'getArcadeAudioStream' },

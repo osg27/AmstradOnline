@@ -1,0 +1,57 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Atari ST serial bridge test</title>
+<style>body{margin:0;background:#111;color:#ddd;font:12px monospace}iframe{width:768px;height:560px;border:0;display:block}</style>
+</head><body>
+<iframe id="L" src="/atarist/launcher.html?v=sttest"></iframe>
+<script>
+// Hosts the real Atari ST launcher and acts as the far end of the serial cable
+// from JavaScript: ?disk=pingpong|game  &peer=echo (reply byte+1) | none
+// &bridge=1 enables the patched core's serial bridge as soon as it loads.
+const params = new URLSearchParams(location.search);
+const disk = params.get('disk') || 'pingpong';
+const peer = params.get('peer') || 'echo';
+const bridge = params.get('bridge') !== '0';
+const frame = document.getElementById('L');
+const st = { tx: [], pushed: [], enabledAt: null, ucrLog: [], audioPeak: 0 };
+const emu = () => frame.contentWindow?.EJS_emulator;
+const mod = () => emu()?.Module;
+window.stTest = {
+  st,
+  frames: () => { try { return emu()?.gameManager?.getFrameNum?.() ?? null; } catch { return null; } },
+  stat: () => {
+    const M = mod();
+    if (!M?._hatari_serial_get) return null;
+    const names = ['ucr', 'baud', 'rxQueued', 'txQueued', 'rxTotal', 'txTotal', 'rxLost', 'txLost', 'rsr', 'tsr', 'enabled', 'ucrWrites', 'timerDControl', 'timerDData'];
+    return Object.fromEntries(names.map((name, i) => [name, M._hatari_serial_get(i)]));
+  },
+  post: (msg) => frame.contentWindow.postMessage(msg, location.origin),
+  hasBridge: () => typeof mod()?._hatari_serial_push === 'function',
+};
+// Serial peer, run every 20 ms like the Link Play launcher bridge.
+setInterval(() => {
+  const M = mod();
+  if (!M?._hatari_serial_pop) return;
+  if (bridge && st.enabledAt === null) { M._hatari_serial_enable(1); st.enabledAt = Math.round(performance.now()); }
+  for (let byte = M._hatari_serial_pop(); byte >= 0; byte = M._hatari_serial_pop()) {
+    st.tx.push(byte);
+    if (peer === 'echo') { const reply = (byte + 1) & 255; M._hatari_serial_push(reply); st.pushed.push(reply); }
+  }
+  const ucr = M._hatari_serial_get(0);
+  if (ucr !== (st.ucrLog.at(-1)?.ucr ?? -2)) st.ucrLog.push({ t: Math.round(performance.now()), ucr, baud: M._hatari_serial_get(1) });
+}, 20);
+// Audio level from the launcher's exported stream (proves sound output).
+async function watchAudio() {
+  const stream = frame.contentWindow?.getAtariStAudioStream?.();
+  if (!stream?.getAudioTracks?.().length) return setTimeout(watchAudio, 1000);
+  const ctx = new AudioContext(); const analyser = ctx.createAnalyser();
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  const data = new Float32Array(analyser.fftSize);
+  setInterval(() => { analyser.getFloatTimeDomainData(data); for (const v of data) st.audioPeak = Math.max(st.audioPeak, Math.abs(v)); }, 100);
+}
+frame.addEventListener('load', () => setTimeout(async () => {
+  stTest.post({ type: 'atarist_start' });
+  const bytes = await fetch(disk === 'game' ? '/__sttest/game.st' : '/__sttest/serial-pingpong-st.st').then((r) => r.arrayBuffer());
+  stTest.post({ type: 'atarist_autoload', fileName: disk === 'game' ? 'game.st' : 'serial-pingpong-st.st', bytes: new Uint8Array(bytes) });
+  watchAudio();
+}, 1500), { once: true });
+</script></body></html>

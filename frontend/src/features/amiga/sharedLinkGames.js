@@ -1,6 +1,7 @@
 import { API_BASE_URL, apiFetch, renewSession } from '../../api/client';
 import { sha256 } from '../localLibrary/core/hash';
 import { validSharedLinkId, validLinkSelection } from './linkLibrary';
+import { linkSystemFor } from './linkPlatforms';
 export { validSharedLinkId };
 
 export async function getSharedLinkSelection(id) {
@@ -34,10 +35,11 @@ export async function downloadSharedLinkGame(id, expectedHash = '') {
   return file;
 }
 
-export async function startSharedLinkRoom(id, navigate) {
+// platform: 'amiga' (Amiga Link Play) or 'atarist' (experimental Atari ST Link Play).
+export async function startSharedLinkRoom(id, navigate, platform = 'amiga') {
   if (!validSharedLinkId(id)) throw new Error('Invalid shared Link Game.');
   const room = await apiFetch('/rooms/create', {
-    method: 'POST', body: JSON.stringify({ system: 'amiga_link', hosting_mode: 'multiplayer', party_max_players: 2, shared_link_game_id: id }),
+    method: 'POST', body: JSON.stringify({ system: linkSystemFor(platform), hosting_mode: 'multiplayer', party_max_players: 2, shared_link_game_id: id }),
   });
   navigate(`/room/${room.room_code}?${new URLSearchParams({ linkGame: id, returnTo: '/link-games' })}`);
 }

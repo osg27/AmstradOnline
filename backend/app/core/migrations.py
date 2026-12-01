@@ -100,6 +100,11 @@ def ensure_runtime_columns(engine):
         if "shared_link_game_id" not in room_columns:
             connection.execute(text("ALTER TABLE rooms ADD COLUMN shared_link_game_id VARCHAR(32)"))
 
+        if "link_games" in table_names:
+            link_game_columns = {column["name"] for column in inspector.get_columns("link_games")}
+            if "platform" not in link_game_columns:
+                connection.execute(text("ALTER TABLE link_games ADD COLUMN platform VARCHAR(16) NOT NULL DEFAULT 'amiga'"))
+
         if "is_private" not in room_columns:
             connection.execute(text(f"ALTER TABLE rooms ADD COLUMN is_private BOOLEAN NOT NULL DEFAULT {false_default}"))
         if "password_hash" not in room_columns:

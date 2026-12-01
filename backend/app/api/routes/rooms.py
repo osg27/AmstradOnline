@@ -1,3 +1,4 @@
+import os
 import random
 import string
 from datetime import datetime, timezone
@@ -34,6 +35,19 @@ from app.schemas.room import (
 router = APIRouter(prefix="/rooms", tags=["rooms"])
 # Shared Link Games are available to all signed-in players; AGA keeps its preview gate.
 TESTING_SYSTEMS = {"amiga_aga"}
+# Systems where each player runs their own emulator joined by a serial link.
+LINK_PLAY_SYSTEMS = {"amiga_link", "atarist_link"}
+LINK_GAME_PLATFORMS = {"amiga_link": "amiga", "atarist_link": "atarist"}
+
+
+def atarist_link_enabled() -> bool:
+    # Experimental Atari ST Link Play; set ATARIST_LINK_ENABLED=0 to switch it off.
+    return os.getenv("ATARIST_LINK_ENABLED", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def require_link_system_enabled(system: str) -> None:
+    if system == "atarist_link" and not atarist_link_enabled():
+        raise HTTPException(status_code=403, detail="Atari ST Link Play is currently switched off")
 UNAVAILABLE_SYSTEMS = {"saturn", "saturn_beetle"}
 ADMIN_ONLY_SYSTEMS = {"msx"}
 SUPER_ADMIN_ONLY_SYSTEMS = {"saturn", "saturn_beetle"}
@@ -117,19 +131,23 @@ def create_room(
 ):
     system = payload.system if payload else "cpc"
     require_system_access(db, user_id, system, creating=True)
+    require_link_system_enabled(system)
     shared_game_id = payload.shared_link_game_id if payload else None
     if shared_game_id:
-        if system != "amiga_link":
-            raise HTTPException(422, detail="Shared Link Games require an Amiga Link room")
-        if not db.query(LinkGame).filter(LinkGame.id == shared_game_id, LinkGame.published.is_(True)).first():
+        if system not in LINK_PLAY_SYSTEMS:
+            raise HTTPException(422, detail="Shared Link Games require a Link Play room")
+        shared_game = db.query(LinkGame).filter(LinkGame.id == shared_game_id, LinkGame.published.is_(True)).first()
+        if not shared_game:
             raise HTTPException(404, detail="This shared Link Game is no longer available")
+        if (shared_game.platform or "amiga") != LINK_GAME_PLATFORMS[system]:
+            raise HTTPException(422, detail="This Link Game is for a different computer")
     user = db.query(User).filter(User.id == user_id).with_for_update().first()
     hosting_mode = payload.hosting_mode if payload else "multiplayer"
     if hosting_mode != "solo":
         ensure_email_verified(user)
     if hosting_mode == "solo" and payload and (payload.is_private or payload.password or payload.arcade_multiplayer):
         raise HTTPException(status_code=400, detail="Solo rooms cannot be private or multiplayer")
-    if hosting_mode == "solo" and system in {"cpc_party", "amiga_link"}:
+    if hosting_mode == "solo" and (system == "cpc_party" or system in LINK_PLAY_SYSTEMS):
         raise HTTPException(status_code=400, detail="This system requires a multiplayer room")
     if payload and (payload.is_private or payload.password):
         require_entitlement(user, db, "private_rooms")
@@ -225,7 +243,8 @@ def update_room(
     require_open_solo_room(db, room)
 
     require_system_access(db, user_id, payload.system, creating=True)
-    if room.hosting_mode == "solo" and (payload.system in {"cpc_party", "amiga_link"} or payload.arcade_multiplayer):
+    require_link_system_enabled(payload.system)
+    if room.hosting_mode == "solo" and (payload.system == "cpc_party" or payload.system in LINK_PLAY_SYSTEMS or payload.arcade_multiplayer):
         raise HTTPException(status_code=400, detail="Open a multiplayer room before enabling multiplayer")
     room.system = payload.system
     room.shared_link_game_id = None

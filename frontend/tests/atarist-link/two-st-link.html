@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Atari ST Link Play two-local test</title>
+<style>body{margin:0;background:#111;color:#ddd;font:12px monospace}iframe{width:640px;height:480px;border:0;display:inline-block}#s{padding:4px}</style>
+</head><body>
+<div id="s">loading</div>
+<iframe id="A" src="/atarist/link-launcher.html?v=linktest"></iframe><iframe id="B" src="/atarist/link-launcher.html?v=linktest"></iframe>
+<script>
+// Two real Atari ST Link Play launchers (patched Hatari + link-bridge.js),
+// cross-wired exactly as the room page relays them over WebRTC:
+// {type:"amiga_serial_out", words} from one -> {type:"amiga_serial_in", words} to the other.
+// ?disk=pingpong (default) | game
+const params = new URLSearchParams(location.search);
+const disk = params.get('disk') || 'pingpong';
+const frames = { A: document.getElementById('A'), B: document.getElementById('B') };
+const other = { A: 'B', B: 'A' };
+const wire = [];
+window.linkTest = {
+  wire,
+  diag: () => ({ A: frames.A.contentWindow.getAtariStSerialDiagnostics?.(), B: frames.B.contentWindow.getAtariStSerialDiagnostics?.() }),
+  send: (side, msg) => frames[side].contentWindow.postMessage(msg, location.origin),
+};
+addEventListener('message', (event) => {
+  const side = event.source === frames.A.contentWindow ? 'A' : event.source === frames.B.contentWindow ? 'B' : null;
+  if (!side || event.data?.type !== 'amiga_serial_out') return;
+  const words = Array.from(event.data.words || []);
+  wire.push({ t: Math.round(performance.now()), from: side, n: words.length });
+  frames[other[side]].contentWindow.postMessage({ type: 'amiga_serial_in', words }, location.origin);
+});
+async function boot() {
+  const name = disk === 'game' ? 'game.st' : 'serial-pingpong-st.st';
+  const bytes = await fetch(`/__sttest/${name}`).then((r) => r.arrayBuffer());
+  for (const side of ['A', 'B']) {
+    linkTest.send(side, { type: 'atarist_start', soloMode: false });
+    linkTest.send(side, { type: 'atarist_autoload', fileName: name, bytes: new Uint8Array(bytes) });
+  }
+  document.getElementById('s').textContent = `two Atari ST link launchers, disk=${name}`;
+}
+Promise.all([frames.A, frames.B].map((f) => new Promise((r) => f.addEventListener('load', r, { once: true })))).then(() => setTimeout(boot, 1500));
+</script></body></html>

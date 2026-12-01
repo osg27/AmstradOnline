@@ -478,6 +478,9 @@
       "hatari-legacy-wasm.data":
         "/emulatorjs/data/cores/hatari-legacy-wasm.data?v=atarist-2026-06-21-4",
     };
+    // Atari ST Link Play (link-launcher.html) points EmulatorJS at the
+    // serial-patched core. Undefined everywhere else, so normal ST rooms are unchanged.
+    Object.assign(window.EJS_paths, window.OSG_ATARIST_CORE_PATHS || {});
     window.EJS_startOnLoaded = true;
     window.EJS_threads = false;
     window.EJS_forceLegacyCores = false;

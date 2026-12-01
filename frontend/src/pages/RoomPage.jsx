@@ -951,6 +951,8 @@ export default function RoomPage() {
   const [linkSelection, setLinkSelection] = useState(null);
   const [linkMissingKickstart, setLinkMissingKickstart] = useState(false);
   const [linkLoadError, setLinkLoadError] = useState('');
+  const [stLinkRetry, setStLinkRetry] = useState(0);
+  const stLinkLoadRef = useRef('');
   const [linkRetry, setLinkRetry] = useState(0);
   const linkPendingFilesRef = useRef(null);
   const linkKickstartPromiseRef = useRef(null);
@@ -1131,13 +1133,17 @@ export default function RoomPage() {
   const isSpectrum = roomSystem === 'spectrum';
   const isAmiga = roomSystem === 'amiga';
   const isAmigaLink = roomSystem === 'amiga_link';
+  // Experimental Atari ST Link Play: each player runs their own patched Hatari,
+  // joined by the same WebRTC serial channel as Amiga Link Play.
+  const isAtariStLink = roomSystem === 'atarist_link';
+  const isSerialLink = isAmigaLink || isAtariStLink;
   const sharedLinkGameId = room?.shared_link_game_id || (isHost ? requestedSharedLinkGameId : null);
   linkRoomSharedGameRef.current = sharedLinkGameId;
   linkIsHostRef.current = isHost;
   const isAmigaAga = roomSystem === 'amiga_aga';
   const isPuaeAmiga = isAmiga || isAmigaAga;
   const isAmigaFamily = isAmiga || isAmigaLink || isAmigaAga;
-  const canControlLocalEmulator = isHost || isAmigaLink;
+  const canControlLocalEmulator = isHost || isSerialLink;
   const isMasterSystem = roomSystem === 'mastersystem';
   const isMegaDrive = roomSystem === 'megadrive';
   const isSegaConsole = isMasterSystem || isMegaDrive;
@@ -1152,7 +1158,7 @@ export default function RoomPage() {
   const isC64 = roomSystem === 'c64';
   const isMsx = roomSystem === 'msx';
   const isAtari8 = roomSystem === 'atari8';
-  const isAtariSt = roomSystem === 'atarist';
+  const isAtariSt = roomSystem === 'atarist' || isAtariStLink;
   const isMouseComputer = isAmigaFamily || isAtariSt || isX68000;
   const isArcade = roomSystem === 'arcade';
   const isSoloMode = isArcade ? !Boolean(room?.arcade_multiplayer) : room?.hosting_mode === 'solo';
@@ -1178,7 +1184,7 @@ export default function RoomPage() {
   const isDirectJoystickSystem = isAmigaFamily || isSegaConsole || isNes || isSnes || isPcEngine || isX68000 || isDiscConsole || isC64 || isMsx || isAtari8 || isAtariSt || isArcade;
   const autoCaptureController = isArcade || isSegaConsole || isNes || isSnes || isPcEngine || isDiscConsole;
   const showFullscreenArcadeLeaderboard = isScreenFullscreen && supportsMameScoreboard && Boolean(loadedDiskName) && !remoteConnected;
-  const systemLabel = isCpcParty ? 'Amstrad CPC Party' : isAmigaAga ? 'Amiga AGA' : isAmigaLink ? 'Amiga Link Play' : isAmiga ? 'Amiga' : isMasterSystem ? 'Sega Master System' : isMegaDrive ? 'Mega Drive' : isNes ? 'NES' : isSnes ? 'SNES' : isPcEngine ? 'PC Engine / TurboGrafx-16' : isX68000 ? 'Sharp X68000' : isPlayStation ? 'Sony PlayStation' : isBeetleSaturn ? 'Sega Saturn Webretro Core' : isSaturn ? 'Sega Saturn' : isC64 ? 'Commodore 64' : isMsx ? 'MSX / MSX2' : isAtari8 ? 'Atari 400/800 XL' : isAtariSt ? 'Atari ST' : isArcade ? 'MAME Arcade' : isSpectrum ? 'ZX Spectrum' : 'Amstrad CPC';
+  const systemLabel = isCpcParty ? 'Amstrad CPC Party' : isAmigaAga ? 'Amiga AGA' : isAmigaLink ? 'Amiga Link Play' : isAtariStLink ? 'Atari ST Link Play (experimental)' : isAmiga ? 'Amiga' : isMasterSystem ? 'Sega Master System' : isMegaDrive ? 'Mega Drive' : isNes ? 'NES' : isSnes ? 'SNES' : isPcEngine ? 'PC Engine / TurboGrafx-16' : isX68000 ? 'Sharp X68000' : isPlayStation ? 'Sony PlayStation' : isBeetleSaturn ? 'Sega Saturn Webretro Core' : isSaturn ? 'Sega Saturn' : isC64 ? 'Commodore 64' : isMsx ? 'MSX / MSX2' : isAtari8 ? 'Atari 400/800 XL' : isAtariSt ? 'Atari ST' : isArcade ? 'MAME Arcade' : isSpectrum ? 'ZX Spectrum' : 'Amstrad CPC';
   const recordingAdapter = useMemo(() => getEmulatorRecordingAdapter(roomSystem), [roomSystem]);
 
   useEffect(() => {
@@ -1194,6 +1200,8 @@ export default function RoomPage() {
     ? `/amiga-aga/launcher.html?model=${isAmigaAga ? 'A1200' : 'A500'}&v=2026-11-10-cd32-3`
     : isAmigaLink
     ? '/amiga/launcher.html?v=2026-12-01-background-1'
+    : isAtariStLink
+    ? '/atarist/link-launcher.html?v=st-link-2026-12-01-1'
     : isSegaConsole ? `/megadrive/launcher.html?system=${isMasterSystem ? 'mastersystem' : 'megadrive'}&v=2026-10-30-ra-4` : isNes ? '/nes/launcher.html?v=2026-10-31-ra-1' : isSnes ? '/snes/launcher.html?v=2026-10-31-ra-1' : isPcEngine ? '/pcengine/launcher.html?v=2026-08-04-1' : isX68000 ? '/x68000/launcher.html?v=2026-10-29-webx68k-2' : isPlayStation ? '/playstation/launcher.html?v=2026-07-07-1' : isBeetleSaturn ? '/webretro-saturn/index.html?core=yabause&nobundle&noautorefocus&v=2026-07-29-2' : isSaturn ? '/saturn/launcher.html?v=2026-07-27-3' : isC64 ? '/c64/launcher.html?v=2026-07-31-5' : isMsx ? '/msx/launcher.html?v=2026-09-25-webmsx-1' : isAtari8 ? atari8EmulatorSrc : isAtariSt ? '/atarist/launcher.html?v=2026-07-07-1' : isArcade ? '/arcade/launcher.html?v=2026-11-22-1' : isSpectrum ? '/spectrum/index.html?v=2026-08-03-1' : isCpcSystem ? '/emulator-cpcbox/index.html?v=2026-11-06-pad-2' : '/emulator/index.html?v=2026-06-01-1';
   const emulatorTitle = `${systemLabel} Emulator`;
   const acceptedMedia = isPuaeAmiga
@@ -2364,7 +2372,7 @@ export default function RoomPage() {
   }, [addLog]);
 
   useEffect(() => {
-    if (!isAmigaLink) return undefined;
+    if (!isSerialLink) return undefined;
 
     function handleAmigaSerialOutput(event) {
       if (event.origin !== window.location.origin) return;
@@ -2396,10 +2404,15 @@ export default function RoomPage() {
     window.addEventListener('message', handleAmigaSerialOutput);
     const statsTimer = window.setInterval(() => {
       const { sent, received, dropped } = serialStatsRef.current;
+      // Atari ST: the USART setup the game chose (UCR register, Timer D baud).
+      const usart = emulatorFrameRef.current?.contentWindow?.getAtariStSerialDiagnostics?.()?.usart;
+      const ucr = usart && usart.ucr >= 0 ? usart.ucr : null;
+      const baud = usart?.baud || 0;
       setSerialActivity((activity) => (
         activity.sent === sent && activity.received === received && activity.dropped === dropped
+          && activity.ucr === ucr && activity.baud === baud
           ? activity
-          : { sent, received, dropped }
+          : { sent, received, dropped, ucr, baud }
       ));
     }, 500);
     window.__amigaLinkDiagnostics = () => ({
@@ -2413,7 +2426,7 @@ export default function RoomPage() {
       window.clearInterval(statsTimer);
       delete window.__amigaLinkDiagnostics;
     };
-  }, [isAmigaLink]);
+  }, [isSerialLink]);
 
   useEffect(() => {
     function handleArcadeMessage(event) {
@@ -2511,7 +2524,8 @@ export default function RoomPage() {
   }, [addLog, isPuaeAmiga]);
 
   useEffect(() => {
-    if (isAmigaLink || !isHost || !emulatorFrameLoadCount || !kickstartStorageKey) return undefined;
+    // Atari ST Link Play guests run their own emulator, so they also get their saved TOS.
+    if (isAmigaLink || (!isHost && !isAtariStLink) || !emulatorFrameLoadCount || !kickstartStorageKey) return undefined;
     if (sentStoredKickstartFrameRef.current === emulatorFrameLoadCount) return undefined;
 
     let cancelled = false;
@@ -2712,7 +2726,7 @@ export default function RoomPage() {
 
     addInputDebug(`local P${player} joystick mask ${mask}`, mask, isHost ? 'host local' : 'guest local');
 
-    if (isAmigaLink) {
+    if (isSerialLink) {
       forwardInputToEmulator({
         type: 'amstrad_remote_joystick',
         player: 1,
@@ -2774,7 +2788,7 @@ export default function RoomPage() {
     } else {
       addInputDebug(`not sent, channel closed ${formatInputPayload(payload)}`);
     }
-  }, [activePartyPlayer, addInputDebug, canSendPlayerInput, currentPartyPlayerNumber, forwardExtraButtonAsKey, forwardInputToEmulator, isAmigaLink, isDirectJoystickSystem, isHost, isMultiPeerParty, isSharedCpcParty, releaseCpcPartySharedInput]);
+  }, [activePartyPlayer, addInputDebug, canSendPlayerInput, currentPartyPlayerNumber, forwardExtraButtonAsKey, forwardInputToEmulator, isSerialLink, isDirectJoystickSystem, isHost, isMultiPeerParty, isSharedCpcParty, releaseCpcPartySharedInput]);
 
   const releaseInputCapture = useCallback(() => {
     sendLocalJoystickMask(0);
@@ -3789,7 +3803,7 @@ export default function RoomPage() {
         connected: Boolean(guestDisplayName),
       },
     ];
-  const healthItems = isAmigaLink
+  const healthItems = isSerialLink
     ? [
       {
         label: 'Signaling',
@@ -4217,7 +4231,7 @@ export default function RoomPage() {
 
     pc.ondatachannel = (event) => {
       const channel = event.channel;
-      if (isAmigaLink && channel.label === 'amiga-serial') {
+      if (isSerialLink && channel.label === 'amiga-serial') {
         configureSerialChannel(channel);
         return;
       }
@@ -4264,10 +4278,10 @@ export default function RoomPage() {
       serialOfferStartedRef.current = false;
       pc.close();
     };
-  }, [addLog, configureSerialChannel, handleHostDataMessage, isAmigaLink, isMultiPeerParty, isSoloMode, roomSessionKey]);
+  }, [addLog, configureSerialChannel, handleHostDataMessage, isSerialLink, isMultiPeerParty, isSoloMode, roomSessionKey]);
 
   useEffect(() => {
-    if (!isAmigaLink || !isHost || !signalingOpen || !room || serialOfferStartedRef.current) return;
+    if (!isSerialLink || !isHost || !signalingOpen || !room || serialOfferStartedRef.current) return;
 
     const pc = pcRef.current;
     if (!pc) return;
@@ -4297,7 +4311,7 @@ export default function RoomPage() {
     }
 
     createSerialOffer();
-  }, [addLog, configureSerialChannel, isAmigaLink, isHost, room, signalingOpen]);
+  }, [addLog, configureSerialChannel, isSerialLink, isHost, room, signalingOpen]);
 
   useEffect(() => {
     if (!canControlLocalEmulator) return undefined;
@@ -4469,7 +4483,7 @@ export default function RoomPage() {
   }, [activePartyPlayer, addInputDebug, canControlLocalEmulator, forwardInputToEmulator, isAmigaFamily, isAtari8, isHost, isMsx, isSharedCpcParty]);
 
   useEffect(() => {
-    if (isHost !== false || isAmigaLink) return undefined;
+    if (isHost !== false || isSerialLink) return undefined;
 
     let guestJoystickMask = 0;
 
@@ -4565,7 +4579,7 @@ export default function RoomPage() {
       window.removeEventListener('keydown', handleGuestKeyDown);
       window.removeEventListener('keyup', handleGuestKeyUp);
     };
-  }, [addInputDebug, isAmigaLink, isHost, inputCaptured, isSharedCpcParty, sendLocalJoystickMask]);
+  }, [addInputDebug, isSerialLink, isHost, inputCaptured, isSharedCpcParty, sendLocalJoystickMask]);
 
   function startMirrorLoop(sourceCanvas) {
     const mirrorCanvas = mirrorCanvasRef.current;
@@ -5363,9 +5377,11 @@ export default function RoomPage() {
         startMirrorLoop(emulatorCanvas);
       }
 
-      if (isAmigaLink) {
-        addLog('Local linked Amiga ready');
-        setStatus(serialChannelRef.current?.readyState === 'open' ? 'Amiga serial link connected' : 'Local Amiga ready, waiting for serial link');
+      if (isSerialLink) {
+        // Link Play: each player runs their own emulator; nothing is streamed.
+        const machine = isAtariStLink ? 'Atari ST' : 'Amiga';
+        addLog(`Local linked ${machine} ready`);
+        setStatus(serialChannelRef.current?.readyState === 'open' ? `${machine} serial link connected` : `Local ${machine} ready, waiting for serial link`);
         hostStartedRef.current = true;
         return;
       }
@@ -5544,10 +5560,10 @@ export default function RoomPage() {
   }, [addLog, isArcadeParty, isHost, loadedDiskName, roomSessionKey, signalingOpen]);
 
   useEffect(() => {
-    if (!isSoloMode && room && !isHost && !isAmigaLink) {
+    if (!isSoloMode && room && !isHost && !isSerialLink) {
       connectGuest();
     }
-  }, [isAmigaLink, isHost, isSoloMode, room]);
+  }, [isSerialLink, isHost, isSoloMode, room]);
 
   function openDiskPicker() {
     if (!canControlLocalEmulator) return;
@@ -7579,6 +7595,38 @@ export default function RoomPage() {
     };
   }, [canControlLocalEmulator, emulatorFrameLoadCount, isAmigaAga, isPuaeAmiga, isArcade, isAtariSt, isHost, isAmigaLink, sharedLinkGameId, localGameId, localGameReloadToken, localReleaseId, room, tournamentCode]);
 
+  // Atari ST Link Play: host and guest each download the room's shared disk
+  // and load it into their own emulator through the normal Atari ST disk path
+  // (which also starts the local emulator). Runs once per room and retry; a
+  // later frame reload (Hatari reloads its runtime for a new disk) must not
+  // load it again.
+  useEffect(() => {
+    if (!isAtariStLink || !sharedLinkGameId || !room || !emulatorFrameLoadCount) return undefined;
+    const attempt = `${room.room_code}:${sharedLinkGameId}:${stLinkRetry}`;
+    if (stLinkLoadRef.current === attempt) return undefined;
+    stLinkLoadRef.current = attempt;
+    let cancelled = false;
+    (async () => {
+      try {
+        setLinkLoadError('');
+        if (!validSharedLinkId(sharedLinkGameId)) throw new Error('Invalid shared Link Game.');
+        setStatus('Downloading the room’s shared Atari ST disk');
+        const file = await downloadSharedLinkGame(sharedLinkGameId);
+        if (cancelled) return;
+        addLog(`Atari ST Link Play: loading shared disk ${file.name}`);
+        const loaded = await handleDiskSelected({ target: { files: [file], dataset: {}, value: '' } });
+        if (!loaded) throw new Error('The shared Atari ST disk could not be loaded.');
+      } catch (err) {
+        if (cancelled) return;
+        setLinkLoadError(err.message);
+        addLog(`Atari ST Link Play load error: ${err.message}`);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [addLog, emulatorFrameLoadCount, isAtariStLink, room, sharedLinkGameId, stLinkRetry]);
+
   async function handleKickstartSelected(event) {
     try {
       const file = event.target.files?.[0];
@@ -8279,7 +8327,15 @@ export default function RoomPage() {
 
   // ---------- screen overlay (start / connect prompts) ----------
   let screenOverlay = null;
-  if (isAmigaLink && linkLoadError) {
+  if (isAtariStLink && linkLoadError) {
+    screenOverlay = (
+      <div className="osg-screen-cta" role="alert">
+        <p>{linkLoadError}</p>
+        {sharedLinkGameId ? <button type="button" onClick={() => setStLinkRetry((count) => count + 1)}>Retry game</button> : null}
+        <button type="button" className="secondary" onClick={openDiskPicker}>Choose Atari ST disk</button>
+      </div>
+    );
+  } else if (isAmigaLink && linkLoadError) {
     screenOverlay = (
       <div className="osg-screen-cta" role="alert">
         <p>{linkLoadError}</p>
@@ -8289,7 +8345,7 @@ export default function RoomPage() {
           : !sharedLinkGameId && !linkSelection?.sharedGameId ? <button type="button" className="secondary" onClick={openDiskPicker}>Choose matching game file</button> : null}
       </div>
     );
-  } else if (isAmigaLink && sharedLinkGameId && !hostStarted) {
+  } else if (isSerialLink && sharedLinkGameId && !hostStarted && !(isAtariStLink && linkLoadError)) {
     screenOverlay = <div className="osg-screen-cta"><p>Loading the room's shared game...</p></div>;
   } else if (isAmigaLink && !isHost && !hostStarted) {
     screenOverlay = <div className="osg-screen-cta"><p>{linkSelection ? `Loading ${linkSelection.fileName}${linkSelection.sharedGameId ? ' from Link Games' : ' from your library'}...` : 'Waiting for the host to choose a game...'}</p></div>;
@@ -8754,8 +8810,9 @@ export default function RoomPage() {
               {isDiscConsole ? <span>{playstationBiosName ? `BIOS: ${playstationBiosName}` : isSaturn ? 'BIOS: load saturn_bios.bin locally' : 'BIOS: HLE fallback / load your own locally'}</span> : null}
               {isAtariSt ? <span>{atariTosName ? `TOS: ${atariTosName}` : 'TOS: EmuTOS 1.4 (built in)'}</span> : null}
               {isAmigaLink && linkLoadError ? <span role="alert">{linkLoadError} <button type="button" className="secondary" onClick={retryLinkLibrary}>{sharedLinkGameId || linkSelection?.sharedGameId ? 'Retry game' : 'Retry library'}</button>{linkMissingKickstart ? <button type="button" className="secondary" onClick={() => kickstartInputRef.current?.click()}>Add Kickstart</button> : !sharedLinkGameId && !linkSelection?.sharedGameId ? <button type="button" className="secondary" onClick={() => fileInputRef.current?.click()}>Choose game file</button> : null}</span> : null}
-              {isAmigaLink ? <span>Serial: {serialActivity.sent} sent / {serialActivity.received} received{serialActivity.dropped ? ` / ${serialActivity.dropped} lost (link down)` : ''}</span> : null}
-              {isAmigaLink ? <button type="button" className="secondary" onClick={() => downloadAmigaSerialLog(window.__amigaLinkDiagnostics?.())}>Serial log</button> : null}
+              {isSerialLink ? <span>Serial: {serialActivity.sent} sent / {serialActivity.received} received{serialActivity.dropped ? ` / ${serialActivity.dropped} lost (link down)` : ''}</span> : null}
+              {isAtariStLink ? <span>ST USART: {serialActivity.ucr == null ? 'not set yet' : `UCR $${serialActivity.ucr.toString(16).padStart(2, '0')}${serialActivity.baud ? `, ${serialActivity.baud} baud` : ''}`}</span> : null}
+              {isSerialLink ? <button type="button" className="secondary" onClick={() => downloadAmigaSerialLog(window.__amigaLinkDiagnostics?.())}>Serial log</button> : null}
             </div>
           ) : null}
           {canControlLocalEmulator ? (

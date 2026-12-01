@@ -56,6 +56,12 @@ describe('shared Link Games', () => {
     expect(url.searchParams.get('returnTo')).toBe('/link-games');
   });
 
+  it('creates an Atari ST Link room for an Atari ST game', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ room_code: 'TEST43' });
+    await startSharedLinkRoom(id, vi.fn(), 'atarist');
+    expect(JSON.parse(apiFetch.mock.calls[0][1].body).system).toBe('atarist_link');
+  });
+
   it('resolves the room selection from the server without a serial message or local library', async () => {
     const { game } = await fixture();
     expect(await getSharedLinkSelection(id)).toEqual({ type: 'amiga-link-game', fileName: game.file_name, sha256: game.sha256, sharedGameId: id });

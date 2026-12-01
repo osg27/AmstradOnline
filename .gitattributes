@@ -1,0 +1,5 @@
+# Emulator source patches must stay byte-exact (Hatari files mix CRLF and LF).
+patches/hatari-*.patch -text
+# Runs inside the Linux build container.
+tools/hatari-build/build-core.sh text eol=lf
+tools/hatari-build/Dockerfile text eol=lf

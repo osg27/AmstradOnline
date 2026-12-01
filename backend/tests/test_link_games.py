@@ -41,7 +41,8 @@ def test_admin_upload_is_shared_and_download_is_exact(catalogue):
     game = response.json()
     assert game['sha256'] == hashlib.sha256(bytes(routes.ADF_BYTES)).hexdigest()
     assert game['notes'] == 'Choose Computer Link in both games.'
-    assert set(game) == {'id', 'title', 'file_name', 'size', 'sha256', 'notes'}
+    assert set(game) == {'id', 'title', 'file_name', 'size', 'sha256', 'notes', 'platform'}
+    assert game['platform'] == 'amiga'
     assert (root / f"{game['sha256']}.adf").is_file()
     actor.role = 'user'
     assert client.get('/auth/link-games').json()['games'] == [game]
@@ -106,3 +107,42 @@ def test_blank_title_and_missing_disk_are_explained(catalogue):
     response = client.get(f"/auth/link-games/{game['id']}/disk")
     assert response.status_code == 404
     assert 'missing from server storage' in response.json()['detail']
+
+ST_BYTES = 737280
+
+
+def test_atari_st_disk_is_shared_and_downloaded_from_its_own_file(catalogue):
+    client, actor, root = catalogue
+    disk = bytes(range(256)) * (ST_BYTES // 256)
+    response = upload(client, data=disk, filename='Stunt Car Racer.st', platform='atarist')
+    assert response.status_code == 201
+    game = response.json()
+    assert game['platform'] == 'atarist'
+    assert (root / f"{game['sha256']}.st").is_file()
+    assert not (root / f"{game['sha256']}.adf").exists()
+    actor.role = 'user'
+    assert client.get(f"/auth/link-games/{game['id']}/disk").content == disk
+
+
+@pytest.mark.parametrize('filename, size, platform', [
+    ('game.adf', 901120, 'atarist'),        # wrong format for the platform
+    ('game.st', ST_BYTES, 'amiga'),         # ST image offered as Amiga
+    ('game.st', 1000, 'atarist'),           # not whole sectors / too small
+    ('game.st', 2 * 1024 * 1024, 'atarist'),  # too large
+    ('game.msa', 106, 'atarist'),           # no MSA header
+    ('game.st', ST_BYTES, 'c64'),           # unknown platform
+], ids=['adf-as-st', 'st-as-amiga', 'tiny-st', 'huge-st', 'bad-msa', 'bad-platform'])
+def test_atari_st_uploads_are_validated(catalogue, filename, size, platform):
+    client, _, root = catalogue
+    data = bytes(size)
+    assert upload(client, data=data, filename=filename, platform=platform).status_code == 422
+    assert not list(root.iterdir())
+    assert client.get('/auth/link-games').json()['games'] == []
+
+
+def test_msa_disk_is_accepted_with_valid_header(catalogue):
+    client, _, root = catalogue
+    msa = bytes((0x0E, 0x0F, 0, 9, 0, 1, 0, 0, 0, 79)) + bytes(500)
+    game = upload(client, data=msa, filename='Game.msa', platform='atarist').json()
+    assert game['platform'] == 'atarist'
+    assert (root / f"{game['sha256']}.msa").is_file()

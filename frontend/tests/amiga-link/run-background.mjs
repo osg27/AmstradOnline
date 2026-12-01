@@ -23,6 +23,8 @@ import { join } from 'node:path';
 const outDir = process.argv[2] || 'background-out';
 const phaseSpec = process.argv[3] || 'visible:15,tab:5,visible:10,tab:30,visible:10,tab:60,visible:10,min:30,visible:10,blur:10,visible:10';
 const base = process.env.FILES_ORIGIN || 'http://127.0.0.1:8765';
+// PAGE_PATH=/__sttest/st-two-tabs.html (with FILES_ORIGIN=http://127.0.0.1:8766) runs the Atari ST version.
+const pagePath = process.env.PAGE_PATH || '/__linktest/two-tabs.html';
 const chrome = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(outDir, { recursive: true });
@@ -74,8 +76,8 @@ async function attach(targetId) {
 
 const { targetInfos } = await call('Target.getTargets');
 const A = await attach(targetInfos.find((t) => t.type === 'page').targetId);
-await call('Page.navigate', { url: `${base}/__linktest/two-tabs.html?side=A` }, A.sessionId);
-const { targetId: bTarget } = await call('Target.createTarget', { url: `${base}/__linktest/two-tabs.html?side=B`, newWindow: true });
+await call('Page.navigate', { url: `${base}${pagePath}?side=A` }, A.sessionId);
+const { targetId: bTarget } = await call('Target.createTarget', { url: `${base}${pagePath}?side=B`, newWindow: true });
 const B = await attach(bTarget);
 const { windowId: aWindow } = await call('Browser.getWindowForTarget', { targetId: A.targetId });
 const { windowId: bWindow } = await call('Browser.getWindowForTarget', { targetId: B.targetId });

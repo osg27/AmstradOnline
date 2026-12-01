@@ -1,0 +1,51 @@
+# Hatari (libretro, branch hitari2014-mercurial, base c605d3aa) build compatibility with EmulatorJS/RetroArch 5a21e08.
+# The core is linked statically with RetroArch, whose libretro-common now declares size_t fill_pathname();
+# Hatari bundles an older copy declaring void, which traps (signature mismatch) in retro_load_game.
+# Always applied by tools/hatari-build; it does not change emulation.
+# Also: the emscripten platform block lacks the little-endian flags every other LE platform sets, so 16-bit TOS header reads came out byte-swapped ("not a valid TOS").
+diff --git a/Makefile.libretro b/Makefile.libretro
+index 81dfef8..753e98e 100755
+--- a/Makefile.libretro
++++ b/Makefile.libretro
+@@ -44,6 +44,7 @@ else ifeq ($(platform), android)
+ else ifeq ($(platform), emscripten)
+    pthread=0
+    TARGET := $(TARGET_NAME)_libretro_$(platform).bc
++   PLATFLAGS := -DLSB_FIRST -DALIGN_DWORD
+    EXTERNAL_ZLIB=1
+    STATIC_LINKING=1
+    STATIC_LINKING_LINK=1
+diff --git a/libretro/libretro-common/file/file_path.c b/libretro/libretro-common/file/file_path.c
+index 44ceb72..bf20a4d 100644
+--- a/libretro/libretro-common/file/file_path.c
++++ b/libretro/libretro-common/file/file_path.c
+@@ -247,7 +247,7 @@ bool path_is_compressed_file(const char* path)
+  * E.g.: in_path = "/foo/bar/baz/boo.c", replace = ""     =>
+  * out_path = "/foo/bar/baz/boo"
+  */
+-void fill_pathname(char *out_path, const char *in_path,
++size_t fill_pathname(char *out_path, const char *in_path,
+       const char *replace, size_t size)
+ {
+    char tmp_path[PATH_MAX_LENGTH];
+@@ -260,6 +260,7 @@ void fill_pathname(char *out_path, const char *in_path,
+       *tok = '\0';
+ 
+    fill_pathname_noext(out_path, tmp_path, replace, size);
++   return strlen(out_path);
+ }
+ 
+ /**
+diff --git a/libretro/libretro-common/include/file/file_path.h b/libretro/libretro-common/include/file/file_path.h
+index 6f1918d..6c19294 100644
+--- a/libretro/libretro-common/include/file/file_path.h
++++ b/libretro/libretro-common/include/file/file_path.h
+@@ -211,7 +211,7 @@ bool path_is_absolute(const char *path);
+  * E.g.: in_path = "/foo/bar/baz/boo.c", replace = ""     =>
+  * out_path = "/foo/bar/baz/boo"
+  */
+-void fill_pathname(char *out_path, const char *in_path,
++size_t fill_pathname(char *out_path, const char *in_path,
+       const char *replace, size_t size);
+ 
+ /**

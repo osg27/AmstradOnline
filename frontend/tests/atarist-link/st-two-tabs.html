@@ -1,0 +1,44 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Atari ST Link Play two-tab test</title>
+<style>body{margin:0;background:#111;color:#ddd;font:12px monospace}iframe{width:640px;height:480px;border:0;display:block}#s{padding:4px}</style>
+</head><body>
+<div id="s">loading</div>
+<iframe id="L" src="/atarist/link-launcher.html?v=linktest"></iframe>
+<script>
+// One Atari ST Link Play launcher per tab (?side=A|B), cross-wired over a
+// BroadcastChannel so one side can be hidden while the other stays visible.
+// Same linkTest API as amiga-link/two-tabs.html, so run-background.mjs drives it
+// (PAGE_PATH=/__sttest/st-two-tabs.html); "cpu" reports emulated frames here.
+const params = new URLSearchParams(location.search);
+const side = params.get('side') || 'A';
+const frame = document.getElementById('L');
+const channel = new BroadcastChannel('atarist-link-two-tabs');
+const wire = [];
+const visibility = [];
+document.addEventListener('visibilitychange', () => visibility.push({ t: Math.round(performance.now()), state: document.visibilityState }));
+window.linkTest = {
+  side,
+  wire,
+  visibility,
+  diag: () => frame.contentWindow.getAtariStSerialDiagnostics?.(),
+  cpu: () => frame.contentWindow.getAtariStSerialDiagnostics?.()?.frames ?? null,
+  send: (msg) => frame.contentWindow.postMessage(msg, location.origin),
+};
+addEventListener('message', (event) => {
+  if (event.source !== frame.contentWindow || event.data?.type !== 'amiga_serial_out') return;
+  const words = Array.from(event.data.words || []);
+  wire.push({ t: Math.round(performance.now()), dir: 'out', n: words.length });
+  channel.postMessage({ from: side, words });
+});
+channel.onmessage = ({ data }) => {
+  if (!data || data.from === side) return;
+  wire.push({ t: Math.round(performance.now()), dir: 'in', n: data.words.length });
+  linkTest.send({ type: 'amiga_serial_in', words: data.words });
+};
+frame.addEventListener('load', () => setTimeout(async () => {
+  const bytes = await fetch('/__sttest/serial-pingpong-st.st').then((r) => r.arrayBuffer());
+  linkTest.send({ type: 'atarist_start', soloMode: false });
+  linkTest.send({ type: 'atarist_autoload', fileName: 'serial-pingpong-st.st', bytes: new Uint8Array(bytes) });
+  document.getElementById('s').textContent = `side ${side}: Atari ST Link Play ping-pong`;
+}, 1500), { once: true });
+</script></body></html>
