@@ -65,6 +65,7 @@ export default function LinkGamesPage() {
     } catch (err) { setError(err.message); } finally { setBusy(''); }
   }
 
+  const crossPartners = (game) => (game.cross_platform || []).filter((partner) => LINK_PLATFORMS[partner.platform] && (ATARIST_LINK_ENABLED || partner.platform !== 'atarist'));
   const shown = visibleLinkGames(games).filter((game) => game.title.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <AppShell>
@@ -105,6 +106,9 @@ export default function LinkGamesPage() {
               <article key={game.id} className="osg-link-game-card">
                 <span className="osg-link-disk" aria-hidden="true"><i className="bi bi-floppy" /></span>
                 <div><span className="osg-link-format">{LINK_PLATFORMS[linkPlatform(game)].format}</span><h2>{game.title}</h2><p className="osg-link-file">{game.file_name}</p></div>
+                {crossPartners(game).length ? (
+                  <p className="osg-link-cross"><strong>Cross Platform Link Play</strong> · the other player can join on {crossPartners(game).map((partner) => LINK_PLATFORMS[partner.platform].label).join(' or ')}</p>
+                ) : null}
                 {game.notes ? <p>{game.notes}</p> : null}
                 <button type="button" disabled={Boolean(busy)} onClick={() => play(game)}>{busy === game.id ? 'Opening...' : linkPlatform(game) === 'atarist' ? 'Host Atari ST Link Play' : 'Host Link Play'}</button>
                 {isAdmin ? <button type="button" className="secondary" disabled={Boolean(busy)} onClick={() => remove(game)}>Remove from section</button> : null}

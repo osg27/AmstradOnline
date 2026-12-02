@@ -59,10 +59,40 @@ def require_link_admin(user: User = Depends(get_current_user)) -> User:
     return user
 
 
-def describe(game: LinkGame) -> dict:
+def cross_platform_key(title: str) -> str:
+    # Cross Platform Link Play pairs Amiga and Atari ST entries of the same game:
+    # titles match ignoring case, punctuation, bracketed details and a trailing
+    # computer name ("Stunt Car Racer (1989)" == "Stunt Car Racer ST").
+    text = re.sub(r'[\(\[][^)\]]*[\)\]]', ' ', (title or '').lower())
+    text = re.sub(r'(?:^|[^a-z0-9])(?:atari\s*ste?|ste?|amiga)\s*$', ' ', text.strip())
+    return re.sub(r'[^a-z0-9]+', '', text)
+
+
+def cross_platform_partners(game: LinkGame, games: list[LinkGame]) -> list[dict]:
+    key = cross_platform_key(game.title)
+    platform = game.platform or 'amiga'
+    seen = set()
+    partners = []
+    for other in sorted(games, key=lambda item: (item.created_at or 0, item.id)):
+        other_platform = other.platform or 'amiga'
+        if other.id == game.id or other_platform == platform or other_platform in seen:
+            continue
+        if key and cross_platform_key(other.title) == key:
+            seen.add(other_platform)
+            partners.append({'id': other.id, 'platform': other_platform, 'title': other.title})
+    return partners
+
+
+def describe(game: LinkGame, games: list[LinkGame] | None = None) -> dict:
     described = {key: getattr(game, key) for key in ('id', 'title', 'file_name', 'sha256', 'size', 'notes')}
     described['platform'] = game.platform or 'amiga'
+    if games is not None:
+        described['cross_platform'] = cross_platform_partners(game, games)
     return described
+
+
+def published_games(db: Session) -> list[LinkGame]:
+    return db.query(LinkGame).filter(LinkGame.published.is_(True)).order_by(LinkGame.title, LinkGame.id).all()
 
 
 def find_game(game_id: str, db: Session) -> LinkGame:
@@ -76,8 +106,8 @@ def find_game(game_id: str, db: Session) -> LinkGame:
 
 @router.get('')
 def list_link_games(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    games = db.query(LinkGame).filter(LinkGame.published.is_(True)).order_by(LinkGame.title, LinkGame.id).all()
-    return {'games': [describe(game) for game in games]}
+    games = published_games(db)
+    return {'games': [describe(game, games) for game in games]}
 
 
 @router.get('/{game_id}/disk')
@@ -92,7 +122,7 @@ def download_link_disk(game_id: str, db: Session = Depends(get_db), user: User =
 
 @router.get('/{game_id}')
 def get_link_game(game_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return describe(find_game(game_id, db))
+    return describe(find_game(game_id, db), published_games(db))
 
 
 @router.post('', status_code=201)

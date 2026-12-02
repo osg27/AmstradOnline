@@ -161,3 +161,35 @@ switching kept the hidden ST at ~50 fps with an intact chain; full site flow
 (admin upload, host from Link Games, guest joins by code, both load the disk,
 WebRTC serial word-exact, UCR $88 / 9600, chat present): 14/14. Real Stunt Car
 Racer races are for manual testing.
+
+## Cross Platform Link Play (Amiga <-> Atari ST), 2026-12-02
+
+The same room links an Amiga player (vAmiga) and an Atari ST player (patched
+Hatari) over the existing WebRTC serial channel.
+
+- **Pairing:** Link Games entries for different computers pair when their titles
+  match ignoring case, punctuation, bracketed details and a trailing computer
+  name (`Stunt Car Racer` = `Stunt Car Racer (1989)(Micro Style)` =
+  `Stunt Car Racer ST`). The API returns `cross_platform` partners; the card
+  shows "Cross Platform Link Play".
+- **Choosing a computer:** the host's computer is the room's system. A guest
+  joining a paired game is asked "Play on Amiga / Play on Atari ST" before the
+  room connects (`?play=`), so the serial link is never rebuilt; each player
+  then loads their own computer's disk and firmware (Kickstart 1.3 for Amiga,
+  saved TOS or EmuTOS for ST).
+- **Hello:** on connect each side sends `{type:"link-platform", platform, ucr}`
+  as a JSON message on the serial channel (the ST repeats it when its UCR changes).
+- **Framing:** an ST receiver takes the low 8 bits of each word. An Amiga
+  receiver rebuilds each ST byte as a SERDAT word using the framing learned from
+  its own Amiga's transmissions: 9 bits with parity in bit 8 and stop in bit 9
+  (Stunt Car Racer: odd parity, confirmed on 400/400 captured words), or 8N1.
+  Before the Amiga has sent anything the ST's announced UCR is used, then 8N1.
+- **Diagnostics:** the system panel shows "Cross Platform Link Play: Amiga <->
+  Atari ST" and, on the Amiga side, the framing in use and where it came from;
+  `__amigaLinkDiagnostics().crossPlatform` and the serial log include it.
+
+Tests: framing unit tests rebuild real Stunt Car Racer words exactly from their
+bytes; `run-cross-link-room.mjs` (Amiga ping-pong ADF host, guest chooses Atari
+ST with the ST ping-pong disk) passes 13/13: bytes exact both ways over WebRTC
+and each CPU answered the other's bytes. A real Stunt Car Racer race across
+computers is for manual testing.

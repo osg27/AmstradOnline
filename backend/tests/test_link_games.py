@@ -45,8 +45,9 @@ def test_admin_upload_is_shared_and_download_is_exact(catalogue):
     assert game['platform'] == 'amiga'
     assert (root / f"{game['sha256']}.adf").is_file()
     actor.role = 'user'
-    assert client.get('/auth/link-games').json()['games'] == [game]
-    assert client.get(f"/auth/link-games/{game['id']}").json() == game
+    listed = {**game, 'cross_platform': []}
+    assert client.get('/auth/link-games').json()['games'] == [listed]
+    assert client.get(f"/auth/link-games/{game['id']}").json() == listed
     disk = client.get(f"/auth/link-games/{game['id']}/disk")
     assert disk.status_code == 200
     assert disk.content == bytes(routes.ADF_BYTES)
@@ -79,7 +80,7 @@ def test_removal_hides_game_without_deleting_another_entrys_disk(catalogue):
     second = upload(client, title='Another entry').json()
     assert client.delete(f"/auth/link-games/{first['id']}").status_code == 200
     assert client.get(f"/auth/link-games/{first['id']}/disk").status_code == 404
-    assert client.get('/auth/link-games').json()['games'] == [second]
+    assert client.get('/auth/link-games').json()['games'] == [{**second, 'cross_platform': []}]
     assert client.get(f"/auth/link-games/{second['id']}/disk").status_code == 200
     assert len(list(root.glob('*.adf'))) == 1
 
@@ -146,3 +147,26 @@ def test_msa_disk_is_accepted_with_valid_header(catalogue):
     game = upload(client, data=msa, filename='Game.msa', platform='atarist').json()
     assert game['platform'] == 'atarist'
     assert (root / f"{game['sha256']}.msa").is_file()
+
+
+def test_cross_platform_link_play_pairs_amiga_and_st_entries_by_title(catalogue):
+    client, actor, _ = catalogue
+    amiga = upload(client, title='Stunt Car Racer').json()
+    st = upload(client, data=bytes(ST_BYTES), filename='scr.st', platform='atarist', title='Stunt Car Racer (1989)(Micro Style)').json()
+    other = upload(client, data=bytes(range(256)) * (ST_BYTES // 256), filename='pop.st', platform='atarist', title='Populous').json()
+    actor.role = 'user'
+    by_id = {game['id']: game for game in client.get('/auth/link-games').json()['games']}
+    assert by_id[amiga['id']]['cross_platform'] == [{'id': st['id'], 'platform': 'atarist', 'title': st['title']}]
+    assert by_id[st['id']]['cross_platform'] == [{'id': amiga['id'], 'platform': 'amiga', 'title': 'Stunt Car Racer'}]
+    assert by_id[other['id']]['cross_platform'] == []
+    assert client.get(f"/auth/link-games/{st['id']}").json()['cross_platform'][0]['id'] == amiga['id']
+    # A removed partner no longer offers Cross Platform Link Play.
+    actor.role = 'admin'
+    client.delete(f"/auth/link-games/{amiga['id']}")
+    assert client.get(f"/auth/link-games/{st['id']}").json()['cross_platform'] == []
+
+
+def test_cross_platform_key_ignores_details_but_not_real_words():
+    key = routes.cross_platform_key
+    assert key('Stunt Car Racer') == key('STUNT CAR RACER - Atari ST') == key('Stunt Car Racer Amiga') == key('Stunt Car Racer (1989)[a3]')
+    assert key('Fast') == 'fast' and key('Last') == 'last'

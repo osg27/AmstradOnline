@@ -87,6 +87,8 @@ import {
 } from '../features/room-ui/roomUiConfig';
 import '../features/room-ui/room-ui.css';
 import { downloadSharedLinkGame, getSharedLinkSelection, validSharedLinkId } from '../features/amiga/sharedLinkGames';
+import { CROSS_LINK_HELLO, LINK_PLATFORM_LABELS, PLATFORM_BY_LINK_SYSTEM, createCrossLinkFraming, linkOptionsFromGame, resolveLinkPlay } from '../features/amiga/crossLink';
+import { ATARIST_LINK_ENABLED } from '../features/amiga/linkPlatforms';
 import { describeLinkDisk, findLinkLibraryDisk, linkLibraryEntries, prepareLinkDisks, resolveLinkKickstart, validLinkSelection, sameLinkSelection, preserveSharedLinkSource } from '../features/amiga/linkLibrary';
 import { downloadSourceGame, loadCachedSourceCatalogues, loadSourceCatalogues } from '../features/gameSources/sourceLibrary';
 import { identifyKickstartDownload } from '../features/amiga/kickstartUrl';
@@ -839,7 +841,7 @@ async function admitProtectedRoom(roomCode, password = '') {
 export default function RoomPage() {
   const navigate = useNavigate();
   const { roomCode } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const username = localStorage.getItem('username');
   const isSuperAdmin = localStorage.getItem('isSuperAdmin') === 'true';
   const isAdmin = localStorage.getItem('isAdmin') === 'true' || isSuperAdmin;
@@ -953,6 +955,16 @@ export default function RoomPage() {
   const [linkLoadError, setLinkLoadError] = useState('');
   const [stLinkRetry, setStLinkRetry] = useState(0);
   const stLinkLoadRef = useRef('');
+  // Cross Platform Link Play: computers this room's game can be played on
+  // ({ amiga, atarist } -> shared game id; null while loading) and the peer's computer.
+  const [crossLinkOptions, setCrossLinkOptions] = useState(null);
+  const [remoteLinkPlatform, setRemoteLinkPlatform] = useState(null);
+  const localLinkPlatformRef = useRef(null);
+  const remoteLinkPlatformRef = useRef(null);
+  const crossFramingRef = useRef(null);
+  if (!crossFramingRef.current) crossFramingRef.current = createCrossLinkFraming();
+  const sentLinkHelloRef = useRef('');
+  const sendLinkHelloRef = useRef(null);
   const [linkRetry, setLinkRetry] = useState(0);
   const linkPendingFilesRef = useRef(null);
   const linkKickstartPromiseRef = useRef(null);
@@ -1124,7 +1136,29 @@ export default function RoomPage() {
   }, []);
 
   const isHost = room ? room.owner_user_id === userId : null;
-  const roomSystem = room?.system || 'cpc';
+  // Link Play rooms: each player may run their own computer (Cross Platform Link Play).
+  const roomLinkSharedId = room?.shared_link_game_id || (isHost ? requestedSharedLinkGameId : null);
+  const linkPlay = resolveLinkPlay({
+    roomSystem: room?.system,
+    sharedGameId: roomLinkSharedId,
+    playParam: searchParams.get('play'),
+    options: crossLinkOptions,
+    isHost,
+  });
+  localLinkPlatformRef.current = linkPlay.localPlatform;
+  const isCrossPlatformLink = Boolean(linkPlay.roomPlatform && (
+    linkPlay.localPlatform !== linkPlay.roomPlatform || (remoteLinkPlatform && remoteLinkPlatform !== linkPlay.localPlatform)));
+  const roomSystem = linkPlay.roomPlatform ? linkPlay.system : (room?.system || 'cpc');
+  // Announce this player's computer (and, on an ST, its USART setup) once per change.
+  sendLinkHelloRef.current = (ucr = null) => {
+    const channel = serialChannelRef.current;
+    const platform = localLinkPlatformRef.current;
+    if (!platform || channel?.readyState !== 'open') return;
+    const key = `${platform}:${ucr ?? ''}`;
+    if (sentLinkHelloRef.current === key) return;
+    sentLinkHelloRef.current = key;
+    channel.send(JSON.stringify({ type: CROSS_LINK_HELLO, platform, ucr }));
+  };
   const isCpcParty = roomSystem === 'cpc_party';
   // Regular CPC rooms translate gamepads into each game's documented CPC
   // controls (features/cpcControls). Party rooms keep their shared-turn input.
@@ -1137,7 +1171,7 @@ export default function RoomPage() {
   // joined by the same WebRTC serial channel as Amiga Link Play.
   const isAtariStLink = roomSystem === 'atarist_link';
   const isSerialLink = isAmigaLink || isAtariStLink;
-  const sharedLinkGameId = room?.shared_link_game_id || (isHost ? requestedSharedLinkGameId : null);
+  const sharedLinkGameId = linkPlay.roomPlatform ? linkPlay.sharedGameId : roomLinkSharedId;
   linkRoomSharedGameRef.current = sharedLinkGameId;
   linkIsHostRef.current = isHost;
   const isAmigaAga = roomSystem === 'amiga_aga';
@@ -1184,7 +1218,7 @@ export default function RoomPage() {
   const isDirectJoystickSystem = isAmigaFamily || isSegaConsole || isNes || isSnes || isPcEngine || isX68000 || isDiscConsole || isC64 || isMsx || isAtari8 || isAtariSt || isArcade;
   const autoCaptureController = isArcade || isSegaConsole || isNes || isSnes || isPcEngine || isDiscConsole;
   const showFullscreenArcadeLeaderboard = isScreenFullscreen && supportsMameScoreboard && Boolean(loadedDiskName) && !remoteConnected;
-  const systemLabel = isCpcParty ? 'Amstrad CPC Party' : isAmigaAga ? 'Amiga AGA' : isAmigaLink ? 'Amiga Link Play' : isAtariStLink ? 'Atari ST Link Play (experimental)' : isAmiga ? 'Amiga' : isMasterSystem ? 'Sega Master System' : isMegaDrive ? 'Mega Drive' : isNes ? 'NES' : isSnes ? 'SNES' : isPcEngine ? 'PC Engine / TurboGrafx-16' : isX68000 ? 'Sharp X68000' : isPlayStation ? 'Sony PlayStation' : isBeetleSaturn ? 'Sega Saturn Webretro Core' : isSaturn ? 'Sega Saturn' : isC64 ? 'Commodore 64' : isMsx ? 'MSX / MSX2' : isAtari8 ? 'Atari 400/800 XL' : isAtariSt ? 'Atari ST' : isArcade ? 'MAME Arcade' : isSpectrum ? 'ZX Spectrum' : 'Amstrad CPC';
+  const systemLabel = isCrossPlatformLink ? `Cross Platform Link Play (${LINK_PLATFORM_LABELS[linkPlay.localPlatform]})` : isCpcParty ? 'Amstrad CPC Party' : isAmigaAga ? 'Amiga AGA' : isAmigaLink ? 'Amiga Link Play' : isAtariStLink ? 'Atari ST Link Play (experimental)' : isAmiga ? 'Amiga' : isMasterSystem ? 'Sega Master System' : isMegaDrive ? 'Mega Drive' : isNes ? 'NES' : isSnes ? 'SNES' : isPcEngine ? 'PC Engine / TurboGrafx-16' : isX68000 ? 'Sharp X68000' : isPlayStation ? 'Sony PlayStation' : isBeetleSaturn ? 'Sega Saturn Webretro Core' : isSaturn ? 'Sega Saturn' : isC64 ? 'Commodore 64' : isMsx ? 'MSX / MSX2' : isAtari8 ? 'Atari 400/800 XL' : isAtariSt ? 'Atari ST' : isArcade ? 'MAME Arcade' : isSpectrum ? 'ZX Spectrum' : 'Amstrad CPC';
   const recordingAdapter = useMemo(() => getEmulatorRecordingAdapter(roomSystem), [roomSystem]);
 
   useEffect(() => {
@@ -2291,6 +2325,9 @@ export default function RoomPage() {
     channel.onopen = () => {
       addLog('Amiga serial link connected');
       setStatus('Amiga serial link connected');
+      // Tell the other player which computer this is (Cross Platform Link Play).
+      sentLinkHelloRef.current = '';
+      sendLinkHelloRef.current?.();
       if (linkIsHostRef.current && linkSelectionRef.current) {
         channel.send(JSON.stringify(linkSelectionRef.current));
       }
@@ -2300,8 +2337,13 @@ export default function RoomPage() {
       setStatus('Amiga serial link closed');
     };
     const deliver = (packet) => {
-      const words = decodeAmigaSerialPacket(packet);
+      let words = decodeAmigaSerialPacket(packet);
       if (!words.length) return;
+      // An Amiga receiving from an Atari ST gets each byte rebuilt as the SERDAT
+      // word its game expects; an ST simply takes the low 8 bits.
+      if (localLinkPlatformRef.current === 'amiga' && remoteLinkPlatformRef.current === 'atarist') {
+        words = crossFramingRef.current.toAmiga(words);
+      }
       const stats = serialStatsRef.current;
       stats.received += words.length;
       stats.receivedPackets += 1;
@@ -2314,6 +2356,14 @@ export default function RoomPage() {
         if (event.data.length > 1024) return;
         try {
           const selection = JSON.parse(event.data);
+          if (selection?.type === CROSS_LINK_HELLO) {
+            if (PLATFORM_BY_LINK_SYSTEM[`${selection.platform}_link`]) {
+              remoteLinkPlatformRef.current = selection.platform;
+              setRemoteLinkPlatform(selection.platform);
+              crossFramingRef.current.setRemoteUcr(selection.ucr);
+            }
+            return;
+          }
           if (!linkIsHostRef.current && validLinkSelection(selection)) {
             // A shared room already supplies its selection via the room API. Do
             // not fall back to a local-file lookup while that metadata loads.
@@ -2387,6 +2437,8 @@ export default function RoomPage() {
 
       const words = Array.from(event.data.words || event.data.bytes || [event.data.value], (value) => Number(value) & 0x3ff);
       if (!words.length) return;
+      // Learn the local Amiga's framing (ninth bit, parity) for Cross Platform Link Play.
+      if (localLinkPlatformRef.current === 'amiga') crossFramingRef.current.observeAmigaTx(words);
       const stats = serialStatsRef.current;
       const channel = serialChannelRef.current;
       if (channel?.readyState === 'open') {
@@ -2408,6 +2460,7 @@ export default function RoomPage() {
       const usart = emulatorFrameRef.current?.contentWindow?.getAtariStSerialDiagnostics?.()?.usart;
       const ucr = usart && usart.ucr >= 0 ? usart.ucr : null;
       const baud = usart?.baud || 0;
+      sendLinkHelloRef.current?.(ucr);
       setSerialActivity((activity) => (
         activity.sent === sent && activity.received === received && activity.dropped === dropped
           && activity.ucr === ucr && activity.baud === baud
@@ -2417,6 +2470,11 @@ export default function RoomPage() {
     }, 500);
     window.__amigaLinkDiagnostics = () => ({
       channel: serialChannelRef.current?.readyState || 'none',
+      crossPlatform: {
+        local: localLinkPlatformRef.current,
+        remote: remoteLinkPlatformRef.current,
+        amigaFraming: crossFramingRef.current.mode(),
+      },
       room: { ...serialStatsRef.current },
       roomLog: serialLogRef.current.slice(),
       launcher: emulatorFrameRef.current?.contentWindow?.getAmigaSerialDiagnostics?.() || null,
@@ -3713,7 +3771,25 @@ export default function RoomPage() {
     }
   }, [addLog, isHost, isMultiPeerParty, partyMaxPlayers]);
 
-  const { send: sendSignal, isOpen: signalingOpen } = useSignaling(room?.room_code === roomCode?.toUpperCase() && !isSoloMode ? roomCode : null, onSignalMessage, signalingClientIdRef.current);
+  // A Cross Platform Link Play guest connects only after choosing a computer, so the
+  // serial link is never rebuilt for a different emulator.
+  const { send: sendSignal, isOpen: signalingOpen } = useSignaling(room?.room_code === roomCode?.toUpperCase() && !isSoloMode && !linkPlay.pending ? roomCode : null, onSignalMessage, signalingClientIdRef.current);
+
+  useEffect(() => {
+    const roomPlatform = PLATFORM_BY_LINK_SYSTEM[room?.system];
+    if (!roomPlatform || !roomLinkSharedId || !validSharedLinkId(roomLinkSharedId)) {
+      setCrossLinkOptions(null);
+      return undefined;
+    }
+    let cancelled = false;
+    setCrossLinkOptions(null);
+    apiFetch(`/auth/link-games/${roomLinkSharedId}`)
+      .then((game) => { if (!cancelled) setCrossLinkOptions(linkOptionsFromGame(game, roomLinkSharedId, roomPlatform, ATARIST_LINK_ENABLED)); })
+      .catch(() => { if (!cancelled) setCrossLinkOptions({ [roomPlatform]: roomLinkSharedId }); });
+    return () => {
+      cancelled = true;
+    };
+  }, [room?.system, roomLinkSharedId]);
 
   function sendChatMessage(message) {
     if (!signalingOpen || isSoloMode) return;
@@ -7602,6 +7678,11 @@ export default function RoomPage() {
   // load it again.
   useEffect(() => {
     if (!isAtariStLink || !sharedLinkGameId || !room || !emulatorFrameLoadCount) return undefined;
+    // After a Cross Platform choice the frame switches emulators; wait until the
+    // Atari ST link launcher itself has loaded (this effect re-runs on its load).
+    let framePath = '';
+    try { framePath = emulatorFrameRef.current?.contentWindow?.location?.pathname || ''; } catch { framePath = ''; }
+    if (!framePath.endsWith('/atarist/link-launcher.html')) return undefined;
     const attempt = `${room.room_code}:${sharedLinkGameId}:${stLinkRetry}`;
     if (stLinkLoadRef.current === attempt) return undefined;
     stLinkLoadRef.current = attempt;
@@ -8327,7 +8408,22 @@ export default function RoomPage() {
 
   // ---------- screen overlay (start / connect prompts) ----------
   let screenOverlay = null;
-  if (isAtariStLink && linkLoadError) {
+  if (linkPlay.pending && !linkPlay.crossAvailable) {
+    screenOverlay = <div className="osg-screen-cta"><p>Checking which computers can play this game…</p></div>;
+  } else if (linkPlay.pending) {
+    screenOverlay = (
+      <div className="osg-screen-cta" role="dialog" aria-label="Choose your computer">
+        <p><strong>Cross Platform Link Play</strong><br />This game can be played on more than one computer. Choose yours; the other player keeps theirs.</p>
+        {linkPlay.choices.map((platform) => (
+          <button key={platform} type="button" className={platform === linkPlay.roomPlatform ? '' : 'secondary'}
+            onClick={() => setSearchParams((params) => { const next = new URLSearchParams(params); next.set('play', platform); return next; }, { replace: true })}>
+            Play on {LINK_PLATFORM_LABELS[platform]}{platform === 'atarist' ? ' (experimental)' : ''}
+          </button>
+        ))}
+        <small>The host is playing on {LINK_PLATFORM_LABELS[linkPlay.roomPlatform]}.</small>
+      </div>
+    );
+  } else if (isAtariStLink && linkLoadError) {
     screenOverlay = (
       <div className="osg-screen-cta" role="alert">
         <p>{linkLoadError}</p>
@@ -8811,6 +8907,7 @@ export default function RoomPage() {
               {isAtariSt ? <span>{atariTosName ? `TOS: ${atariTosName}` : 'TOS: EmuTOS 1.4 (built in)'}</span> : null}
               {isAmigaLink && linkLoadError ? <span role="alert">{linkLoadError} <button type="button" className="secondary" onClick={retryLinkLibrary}>{sharedLinkGameId || linkSelection?.sharedGameId ? 'Retry game' : 'Retry library'}</button>{linkMissingKickstart ? <button type="button" className="secondary" onClick={() => kickstartInputRef.current?.click()}>Add Kickstart</button> : !sharedLinkGameId && !linkSelection?.sharedGameId ? <button type="button" className="secondary" onClick={() => fileInputRef.current?.click()}>Choose game file</button> : null}</span> : null}
               {isSerialLink ? <span>Serial: {serialActivity.sent} sent / {serialActivity.received} received{serialActivity.dropped ? ` / ${serialActivity.dropped} lost (link down)` : ''}</span> : null}
+              {isSerialLink && remoteLinkPlatform && remoteLinkPlatform !== linkPlay.localPlatform ? <span>Cross Platform Link Play: {LINK_PLATFORM_LABELS[linkPlay.localPlatform]} ↔ {LINK_PLATFORM_LABELS[remoteLinkPlatform]}{linkPlay.localPlatform === 'amiga' ? ` · ST bytes framed as ${crossFramingRef.current.mode().bits === 9 ? `9-bit, ${crossFramingRef.current.mode().parity} parity` : '8N1'} (${crossFramingRef.current.mode().source})` : ''}</span> : null}
               {isAtariStLink ? <span>ST USART: {serialActivity.ucr == null ? 'not set yet' : `UCR $${serialActivity.ucr.toString(16).padStart(2, '0')}${serialActivity.baud ? `, ${serialActivity.baud} baud` : ''}`}</span> : null}
               {isSerialLink ? <button type="button" className="secondary" onClick={() => downloadAmigaSerialLog(window.__amigaLinkDiagnostics?.())}>Serial log</button> : null}
             </div>
