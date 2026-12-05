@@ -16,9 +16,14 @@
   let remoteMask = 0;
   let lastSimulatedMasks = [0, 0];
   let statusText = 'SNES ready';
-  const achievements = window.OSGRetroAchievements?.create({
+  const raClient = window.OSGRetroAchievements?.create({
     system: 'snes', getCore: () => window.EJS_emulator?.gameManager?.Module,
   });
+  const autoScores = window.OSGAutoScores?.create({
+    system: 'snes', getCore: () => window.EJS_emulator?.gameManager?.Module,
+  });
+  // Automatic scoreboards share every lifecycle call the achievements client already gets.
+  const achievements = window.OSGAutoScores?.combine(raClient, autoScores) ?? raClient;
   const ROM_RELOAD_CACHE = 'oldstylegaming-snes-rom-reload-v1';
   const ROM_RELOAD_REQUEST = `${window.location.origin}/__snes-rom-reload__`;
 
@@ -396,6 +401,7 @@
     };
     window.EJS_onGameStart = () => {
       console.log('Old Style Gaming SNES: game started');
+      window.OSGAutoScores?.watchEmulatorJs(window.EJS_emulator?.gameManager, autoScores);
       statusText = '';
       const emulator = window.EJS_emulator;
       const module = emulator?.gameManager?.Module;

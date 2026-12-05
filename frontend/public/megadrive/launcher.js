@@ -17,7 +17,10 @@
   const imageData = ctx.createImageData(CANVAS_WIDTH, CANVAS_HEIGHT);
 
   let gens = null;
-  const achievements = window.OSGRetroAchievements?.create({ system: isMasterSystem ? 'mastersystem' : 'megadrive', getCore: () => gens });
+  const raClient = window.OSGRetroAchievements?.create({ system: isMasterSystem ? 'mastersystem' : 'megadrive', getCore: () => gens });
+  const autoScores = window.OSGAutoScores?.create({ system: isMasterSystem ? 'mastersystem' : 'megadrive', getCore: () => gens });
+  // Automatic scoreboards share every lifecycle call the achievements client already gets.
+  const achievements = window.OSGAutoScores?.combine(raClient, autoScores) ?? raClient;
   let wasmReady = false;
   let romReady = false;
   let pendingStart = false;

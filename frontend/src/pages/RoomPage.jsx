@@ -54,6 +54,7 @@ import { downloadKickstarts, KICKSTART_URL_KEY } from '../features/amiga/kicksta
 import { buildCd32Rom, CD32_MEDIA_EXTENSIONS, findMissingCueTracks, isCd32Media, isCd32TrackOnly } from '../features/amiga/cd32';
 import GameRecorderControls from '../features/recording/GameRecorderControls';
 import RetroAchievementsPlay from '../components/RetroAchievementsPlay';
+import AutoScoresPlay from '../components/AutoScoresPlay';
 import { getAdapterAudioStream, getEmulatorRecordingAdapter } from '../features/recording/emulatorRecordingAdapters';
 import useEntitlement from '../hooks/useEntitlement';
 import { SUPPORTER_UI_ENABLED } from '../config/supporterUi';
@@ -1105,6 +1106,7 @@ export default function RoomPage() {
   const [roomToasts, setRoomToasts] = useState([]);
   const [chatUnread, setChatUnread] = useState(0);
   const [raProgress, setRaProgress] = useState(null);
+  const [autoScoreStatus, setAutoScoreStatus] = useState(null);
   const [recordingActive, setRecordingActive] = useState(false);
   const [recordingStartedAt, setRecordingStartedAt] = useState(0);
   const [recordingElapsed, setRecordingElapsed] = useState(0);
@@ -7911,6 +7913,8 @@ export default function RoomPage() {
   const systemColor = SYSTEM_COLORS[roomSystem] || '#6e7592';
   const isOnlineRoom = Boolean(room) && !isSoloMode;
   const supportsRetroAchievements = (isMegaDrive || isMasterSystem || isSnes || isNes || roomSystem === 'cpc') && isHost;
+  // Automatic scoreboards (imported memory definitions) for the four console systems, solo play only.
+  const supportsAutoScores = (isMegaDrive || isMasterSystem || isSnes || isNes) && isHost === true;
   const recordingCategoryVisible = GAME_RECORDING_ENABLED && canControlLocalEmulator && (SUPPORTER_UI_ENABLED || canRecordEntitlement);
   const recordingAvailable = Boolean(recordingAdapter.supported && hostStarted && loadedDiskName && typeof window.MediaRecorder === 'function');
   const showHighScores = (supportsMameScoreboard && Boolean(loadedDiskName)) || supportsAmigaScoreboard;
@@ -8267,6 +8271,13 @@ export default function RoomPage() {
   const raPill = supportsRetroAchievements && isSoloMode && raProgress?.total ? (
     <Pill key="ra" className="ra" onClick={() => openGameMenu('ra')}><span className="gem">◆</span><span className="num">{raProgress.unlocked}/{raProgress.total}</span> achievements</Pill>
   ) : null;
+  const autoScoreActive = supportsAutoScores && isSoloMode && ['supported', 'waiting', 'running', 'ended'].includes(autoScoreStatus?.state);
+  const autoScorePill = autoScoreActive ? (
+    <Pill key="autoscores" title="This game records your score automatically in solo play" onClick={() => openGameMenu('autoscores')}>
+      <Icon name="trophy" />
+      {autoScoreStatus.state === 'running' ? 'Scoreboard: tracking' : 'Auto scoreboard'}
+    </Pill>
+  ) : null;
   const instructionsPill = isCpcSystem && (selectedControlProfile || controlProfileMatches.length > 0) ? (
     <Pill key="instructions" onClick={() => setControlProfileDrawerOpen(true)}>
       <Icon name="book" />
@@ -8396,8 +8407,8 @@ export default function RoomPage() {
     guestQueuePill,
     recPill,
   ].filter(Boolean);
-  const rightPills = [sideLayout.showRight ? null : raPill, sideLayout.showLeft ? null : scoresPill, instructionsPill, gamepadPill].filter(Boolean);
-  const stripPills = [capturePill, guestQueuePill, raPill, scoresPill, instructionsPill, gamepadPill, recPill].filter(Boolean);
+  const rightPills = [sideLayout.showRight ? null : raPill, sideLayout.showLeft ? null : scoresPill, autoScorePill, instructionsPill, gamepadPill].filter(Boolean);
+  const stripPills = [capturePill, guestQueuePill, raPill, scoresPill, autoScorePill, instructionsPill, gamepadPill, recPill].filter(Boolean);
   const coinKeys = menuInputType === 'pad' ? ['SELECT', 'START'] : menuInputType === 'stick' ? ['COIN', 'START'] : ['5', '1'];
   const coinHint = isArcade && canSendPlayerInput && loadedDiskName ? (
     <>
@@ -8716,6 +8727,24 @@ export default function RoomPage() {
             onAchievements={setRaList}
             onUnlock={handleRaUnlock}
             showToast={false}
+          />
+        </>
+      ),
+    } : null,
+    supportsAutoScores ? {
+      id: 'autoscores',
+      label: 'Auto scoreboard',
+      icon: 'trophy',
+      badge: autoScoreActive ? '●' : '',
+      content: (
+        <>
+          {!isSoloMode ? <MenuNote tone="warn">Automatic scoreboards only record solo play. They start again if you play this game on your own.</MenuNote> : null}
+          <AutoScoresPlay
+            system={roomSystem}
+            frameRef={emulatorFrameRef}
+            frameLoadCount={emulatorFrameLoadCount}
+            solo={isSoloMode}
+            onStatus={setAutoScoreStatus}
           />
         </>
       ),

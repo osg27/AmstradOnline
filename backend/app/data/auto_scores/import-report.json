@@ -1,0 +1,1667 @@
+{
+ "source_commit": "d3965a931c40d22a63fa9d5cf4b995b9517f767b",
+ "per_system": {
+  "mastersystem": {
+   "found": 94,
+   "imported": 76,
+   "reason:digit-split-score": 1,
+   "reason:gameover-not-life-based": 13,
+   "reason:no-primary-score": 1,
+   "reason:no-rom-hash": 2,
+   "reason:score-unsupported-type": 1,
+   "rejected": 18
+  },
+  "megadrive": {
+   "found": 360,
+   "imported": 224,
+   "reason:digit-split-score": 7,
+   "reason:gameover-not-life-based": 69,
+   "reason:no-primary-score": 41,
+   "reason:no-rom-hash": 18,
+   "reason:unsupported-done-measurement": 1,
+   "rejected": 136
+  },
+  "nes": {
+   "found": 316,
+   "imported": 249,
+   "reason:digit-split-score": 9,
+   "reason:gameover-not-life-based": 35,
+   "reason:no-gameover-variables": 3,
+   "reason:no-primary-score": 8,
+   "reason:no-rom-hash": 11,
+   "reason:unsupported-done-measurement": 1,
+   "rejected": 67
+  },
+  "snes": {
+   "found": 194,
+   "imported": 145,
+   "reason:digit-split-score": 19,
+   "reason:gameover-not-life-based": 14,
+   "reason:no-primary-score": 11,
+   "reason:no-rom-hash": 5,
+   "rejected": 49
+  }
+ },
+ "rejected": [
+  {
+   "source": "Alien3-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "DananTheJungleFighter-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "FireAndIce-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "GalaxyForce-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Gauntlet-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "HangOn-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "LandOfIllusionStarringMickeyMouse-Sms",
+   "tier": "experimental",
+   "system": "mastersystem",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "MarbleMadness-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "MsPacMan-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "score-unsupported-type"
+  },
+  {
+   "source": "PitFighter-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "PoseidonWars3D-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Predator2-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "PsychicWorld-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "RainbowIslandsStoryOfTheBubbleBobble2-Sms",
+   "tier": "experimental",
+   "system": "mastersystem",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "SupermanTheManOfSteel-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "T2TheArcadeGame-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Terminator-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "WonderBoyInMonsterWorld-Sms-v0",
+   "tier": "stable",
+   "system": "mastersystem",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "AaahhRealMonsters-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "AlienSoldier-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ArchRivalsTheArcadeGame-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ArielTheLittleMermaid-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "ArtOfFighting-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "AwesomePossumKicksDrMachinosButt-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "AyrtonSennasSuperMonacoGPII-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "AyrtonSennasSuperMonacoGPII-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "BarkleyShutUpAndJam-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "BarkleyShutUpAndJam2-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "BarneysHideAndSeekGame-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "BattleTechAGameOfArmoredCombat-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "Blockout-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "BodyCount-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "BoogieWoogieBowling-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "BoxingLegendsOfTheRing-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "BullsVersusBlazersAndTheNBAPlayoffs-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "BullsVsLakersAndTheNBAPlayoffs-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "Cadash-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "CalRipkenJrBaseball-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "CaliforniaGames-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "CannonFodder-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "CaptainPlanetAndThePlaneteers-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ChampionsWorldClassSoccer-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "ChampionshipProAm-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "ChaseHQII-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ChesterCheetahTooCoolToFool-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ChiChisProChallengeGolf-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "ChikiChikiBoys-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ClayFighter-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "CollegeSlam-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "ColumnsIII-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "CombatCars-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ComixZone-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "CrueBallHeavyMetalPinball-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "CutieSuzukiNoRingsideAngel-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "CutthroatIsland-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "Cyberball-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "CyborgJustice-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "unsupported-done-measurement"
+  },
+  {
+   "source": "DJBoy-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "DashinDesperadoes-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "DavidCranesAmazingTennis-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "DavidRobinsonsSupremeCourt-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "DeadlyMoves-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "DeathDuel-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "DevilCrashMD-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "DickVitalesAwesomeBabyCollegeHoops-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "DinoLand-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "DoubleDragonVTheShadowFalls-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "DoubleDragonVTheShadowFalls-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "DoubleDribbleThePlayoffEdition-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "DragonsRevenge-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "DreamTeamUSA-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "DynamiteDuke-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ESPNBaseballTonight-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "EarnestEvans-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "ElViento-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ElementalMaster-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "EuropeanClubSoccer-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "F1-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "FZSenkiAxisFinalZone-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "FaeryTaleAdventure-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "Fantasia-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "FatalFury-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "FatalFury2-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "FatalLabyrinth-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "FerrariGrandPrixChallenge-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "FightingMasters-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "Flintstones-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "ForemanForReal-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "ForgottenWorlds-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "FrankThomasBigHurtBaseball-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "GalaxyForceII-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Gauntlet-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "GlobalGladiators-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "Gods-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "GoldenAxeIII-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "GreatWaldoSearch-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Growl-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Gunship-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "HardDrivin-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "HeavyNova-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "HomeAlone-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "IMGInternationalTourTennis-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "IshidoTheWayOfStones-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "JewelMaster-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "JusticeLeagueTaskForce-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "KaGeKiFistsOfSteel-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "KingOfTheMonsters2-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "LastBattle-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "LethalEnforcers-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "LethalEnforcersIIGunFighters-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "MarbleMadness-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Marko-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "Marsupilami-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "MightyMorphinPowerRangers-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "MightyMorphinPowerRangersTheMovie-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "MortalKombat-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "MortalKombat-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "MortalKombat3-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "MortalKombatII-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "MrNutz-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "NHL94-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "NHL941on1-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "NHL942on2-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "Paperboy-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Paperboy2-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "PowerAthlete-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "PowerAthlete-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "RadicalRex-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "RangerX-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "RiseOfTheRobots-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "RiskyWoods-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "SamuraiShodown-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "SenjouNoOokamiIIMercs-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ShadowOfTheBeast-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ShaqFu-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Smurfs-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "SonicTheHedgehogRandomLevels-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "SpaceInvaders91-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "StreetFighterIISpecialChampionEdition-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "StreetSmart-Genesis",
+   "tier": "experimental",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "SuperHangOn-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Superman-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "SwordOfSodan-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "TargetEarth-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "TeenageMutantNinjaTurtlesTournamentFighters-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Terminator-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "TwinkleTale-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "VRTroopers-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "VirtuaFighter2-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "WWFArcade-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "WhipRush-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "WiznLiz-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "WorldHeroes-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ZoolNinjaOfTheNthDimension-Genesis-v0",
+   "tier": "stable",
+   "system": "megadrive",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "8Eyes-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Alien3-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "AstroRoboSasa-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "BadDudes-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "Barbie-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Batman-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "BatmanReturns-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "BuckyOHare-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "BugsBunnyBirthdayBlowout-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "CaptainAmericaAndTheAvengers-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "CastlevaniaIIIDraculasCurse-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "CircusCaper-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "CobraTriangle-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "Conan-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "Contra-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "unsupported-done-measurement"
+  },
+  {
+   "source": "DragonPower-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "DragonWarriorPRG1-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-gameover-variables"
+  },
+  {
+   "source": "ElevatorAction-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "FinalFantasy-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-gameover-variables"
+  },
+  {
+   "source": "GIJoeTheAtlantisFactor-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "GuardianLegend-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Ikari-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "JackieChansActionKungFu-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "JetsonsCogswellsCaper-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "JourneyToSilius-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "KabukiQuantumFighter-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "KidIcarus-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "KirbysAdventure-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "LegendOfKage-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "LegendOfPrinceValiant-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "LegendOfZeldaPRG0-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-gameover-variables"
+  },
+  {
+   "source": "MCKids-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "MegaMan2-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "Metroid-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "MonsterInMyPocket-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "MonsterParty-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "MysteryQuest-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "NinjaGaiden-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "OperationWolf-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "PenguinKunWars-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "PunchOut-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Rampage-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "RoboCop3-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "RoboWarrior-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "SCATSpecialCyberneticAttackTeam-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "SDHeroSoukessenTaoseAkuNoGundan-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "SectionZ-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "SeikimaIIAkumaNoGyakushuu-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "SeikimaIIAkumaNoGyakushuu-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "SpyHunter-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "StarWars-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "SuperMarioBros2-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "TaiyouNoYuushaFighbird-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "TargetRenegade-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "TeenageMutantNinjaTurtlesIIITheManhattanProject-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "TeenageMutantNinjaTurtlesTournamentFighters-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "TetsuwanAtom-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Thexder-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ThunderAndLightning-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "Untouchables-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "UrbanChampion-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "ViceProjectDoom-Nes",
+   "tier": "experimental",
+   "system": "nes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "VolguardII-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "WizardsAndWarriors-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "Xenophobe-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "YoukaiClub-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "YoukaiDouchuuki-Nes-v0",
+   "tier": "stable",
+   "system": "nes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "AcceleBrid-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "ActRaiser2-Snes",
+   "tier": "experimental",
+   "system": "snes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "AdventuresOfYogiBear-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "ArdyLightfoot-Snes",
+   "tier": "experimental",
+   "system": "snes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "ArdyLightfoot-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "ArtOfFighting-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "BOB-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "BattleMasterKyuukyokuNoSenshiTachi-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "BattletoadsDoubleDragon-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "BattletoadsInBattlemaniacs-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "BishoujoSenshiSailorMoonR-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Cameltry-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "CannonFodder-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "ChesterCheetahWildWildQuest-Snes",
+   "tier": "experimental",
+   "system": "snes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "ChesterCheetahWildWildQuest-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "ChoujikuuYousaiMacrossScrambledValkyrie-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "CoolSpot-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "DonkeyKongCountry2-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "DragonTheBruceLeeStory-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "EarthDefenseForce-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "HuntForRedOctober-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "Imperium-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Incantation-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "ItchyAndScratchyGame-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "JungleBook-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "KidKlownInCrazyChase-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "KingOfDragons-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Legend-Snes",
+   "tier": "experimental",
+   "system": "snes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "LethalWeapon-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "MagicBoy-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "MegaManX-Snes",
+   "tier": "experimental",
+   "system": "snes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "NHL94-Snes-v0",
+   "tier": "experimental",
+   "system": "snes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "PeaceKeepers-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "PitfallTheMayanAdventure-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "PopnTwinBee-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "PopnTwinBeeRainbowBellAdventures-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "PuttySquad-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "RenderingRangerR2-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "Sparkster-Snes",
+   "tier": "experimental",
+   "system": "snes",
+   "reason": "no-rom-hash"
+  },
+  {
+   "source": "StarFox-Snes",
+   "tier": "experimental",
+   "system": "snes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "SuperMarioWorld2-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "SuperSWIV-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "SuperStarWars-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "SuperStarWarsReturnOfTheJedi-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "SuperStarWarsTheEmpireStrikesBack-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  },
+  {
+   "source": "SuperStrikeGunner-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "no-primary-score"
+  },
+  {
+   "source": "SuperTrollIslands-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "SuperValisIV-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "gameover-not-life-based"
+  },
+  {
+   "source": "Tick-Snes-v0",
+   "tier": "stable",
+   "system": "snes",
+   "reason": "digit-split-score"
+  }
+ ]
+}

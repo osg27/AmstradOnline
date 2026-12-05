@@ -74,6 +74,13 @@ Database: `amiga_high_scores`
 Supporting: `backend/tests/test_amiga_high_scores.py`
 Notes: explicit Battle Squadron and Hybris extractors.
 
+## AUTOMATIC SCOREBOARDS (NES / SNES / MEGA DRIVE / MASTER SYSTEM)
+Frontend: `features/autoScores/**` (codec, translate, sha1, tracker, runtime, bridge), `components/AutoScoresPlay.jsx`, `components/AutoScoreAdmin.jsx`, `public/autoscores/runtime.js` (built), launcher hooks in `public/{nes,snes,megadrive}/launcher.*`
+Backend: `routes/auto_scores.py`, `highscores/auto/registry.py`, `models/auto_score.py`, `data/auto_scores/**`
+Database: `auto_high_scores`, `auto_score_settings`
+Supporting: `scripts/import-stable-retro.py`; tests `backend/tests/test_auto_scores.py`, `frontend/scripts/test-autoscores-emulators.cjs`, `scripts/test_import_stable_retro.py`
+Notes: Stable-Retro (MIT) definitions matched by ROM SHA-1; solo play only; see `docs/auto-scoreboards.md`.
+
 ## TOURNAMENTS
 Frontend: `TournamentsPage.jsx`, tournament branches in `RoomPage.jsx`, `TournamentNotifications.jsx`, `LobbyPage.jsx`
 Backend: `routes/tournaments.py`, `models/tournament.py`, `schemas/tournament.py`, MAME service
