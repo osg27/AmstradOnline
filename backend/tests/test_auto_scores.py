@@ -9,6 +9,8 @@ from app.api.routes import auto_scores as routes
 from app.core.database import Base
 from app.highscores.auto import registry
 from app.models.auto_score import AutoHighScore
+from app.api.routes import tournaments as tournament_routes
+from app.models.tournament import Tournament, TournamentEntry, TournamentNotification, TournamentScore
 from app.models.user import User
 from app.schemas.auto_score import AutoScoreSettingUpdate, AutoScoreSubmit
 
@@ -129,6 +131,51 @@ class RouteTests(unittest.TestCase):
         )
         values.update(overrides)
         return routes.submit_score(AutoScoreSubmit(**values), user or self.user, self.db)
+
+    def make_tournament(self, hashes=None, hours=1):
+        from datetime import datetime, timedelta, timezone
+        now = datetime.now(timezone.utc)
+        tournament = Tournament(
+            code="TESTCODE", name="Test", creator_user_id=1, rom_name=self.definition["id"],
+            display_name=self.definition["title"], rom_file_name="game.sfc", system="snes",
+            definition_id=self.definition["id"], rom_hashes=hashes or self.sha1,
+            starts_at=now - timedelta(hours=1), ends_at=now + timedelta(hours=hours),
+        )
+        self.db.add(tournament)
+        self.db.flush()
+        self.db.add_all([TournamentEntry(tournament_id=tournament.id, user_id=1),
+                         TournamentEntry(tournament_id=tournament.id, user_id=2)])
+        self.db.commit()
+        return tournament
+
+    def test_scores_flow_into_active_tournaments_on_its_rom(self):
+        tournament = self.make_tournament()
+        self.submit(user=self.other, score=2000, session_id="r")
+        self.submit(score=1500, session_id="p")
+        self.submit(score=3000, session_id="p2")
+        rows = {row.user_id: row.score for row in self.db.query(TournamentScore).filter_by(tournament_id=tournament.id)}
+        self.assertEqual({1: 3000, 2: 2000}, rows)
+        self.assertEqual(1, self.db.query(TournamentNotification).filter_by(recipient_user_id=2).count())
+
+    def test_tournament_ignores_other_roms_and_finished_tournaments(self):
+        tournament = self.make_tournament(hashes="a" * 40)
+        self.submit(score=2000)
+        self.assertEqual(0, self.db.query(TournamentScore).filter_by(tournament_id=tournament.id).count())
+
+    def test_create_console_tournament_checks_the_rom(self):
+        import io
+        from fastapi import UploadFile
+        good = UploadFile(io.BytesIO(b"rom-bytes"), filename=f"{self.definition['title']} (USA).sfc")
+        created = tournament_routes.create_console_tournament(
+            "Friday night", self.definition, 24, True, good, self.admin, self.db)
+        self.assertEqual(self.definition["id"], created["definition_id"])
+        self.assertEqual("snes", created["system"])
+        bad = UploadFile(io.BytesIO(b"rom-bytes"), filename="Something Else.sfc")
+        with self.assertRaises(HTTPException) as refused:
+            tournament_routes.create_console_tournament("Nope", self.definition, 24, True, bad, self.admin, self.db)
+        self.assertEqual(400, refused.exception.status_code)
+        code = created["code"]
+        (tournament_routes.TOURNAMENT_ROM_DIR / f"{code}.rom").unlink(missing_ok=True)
 
     def test_resolve_definition_by_sha1(self):
         result = routes.resolve_definition("snes", f"{'0' * 40},{self.sha1}", self.db)

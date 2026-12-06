@@ -13,6 +13,11 @@ class Tournament(Base):
     rom_name = Column(String(64), nullable=False, index=True)
     display_name = Column(String(255), nullable=False)
     rom_file_name = Column(String(255), nullable=True)
+    # Console tournaments (NES, SNES, Mega Drive, Master System) use an automatic scoreboard
+    # definition. All three stay empty for arcade tournaments.
+    system = Column(String(32), nullable=True)
+    definition_id = Column(String(96), nullable=True, index=True)
+    rom_hashes = Column(String(400), nullable=True)
     is_public = Column(Boolean, nullable=False, default=True, server_default="true")
     starts_at = Column(DateTime(timezone=True), nullable=False, index=True)
     ends_at = Column(DateTime(timezone=True), nullable=False, index=True)

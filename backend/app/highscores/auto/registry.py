@@ -3,6 +3,7 @@
 Definitions are read-only data shipped with the app. Whether a definition is
 currently switched on is an administrator setting stored in the database.
 """
+import hashlib
 import json
 import re
 from functools import lru_cache
@@ -52,6 +53,22 @@ def find_by_sha1(system, candidates):
         if match:
             return match, sha1.lower()
     return None, None
+
+
+def rom_sha1_candidates(system, data):
+    """Same variants the browser tries (features/autoScores/sha1.js): headerless NES, as supplied, headerless SNES."""
+    variants = []
+    if system == "nes" and len(data) > 16 and data[:4] == b"NES":
+        variants.append(data[16:])
+    variants.append(data)
+    if system == "snes" and len(data) % 1024 == 512:
+        variants.append(data[512:])
+    hashes = []
+    for variant in variants:
+        digest = hashlib.sha1(variant).hexdigest()
+        if digest not in hashes:
+            hashes.append(digest)
+    return hashes
 
 
 def find_by_title(system, title):

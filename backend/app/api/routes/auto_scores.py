@@ -12,6 +12,7 @@ from app.core.database import get_db
 from app.highscores.auto.registry import (
     SUPPORTED_SYSTEMS, attribution, find_by_sha1, find_by_title, get_definition, list_definitions,
 )
+from app.api.routes.tournaments import record_console_score
 from app.models.auto_score import AutoHighScore, AutoScoreSetting
 from app.models.user import User
 from app.schemas.auto_score import AutoScoreSettingUpdate, AutoScoreSubmit
@@ -109,6 +110,13 @@ def submit_score(
     if problem:
         logger.info("Rejected auto score definition=%s user=%s: %s", definition["id"], user.id, problem)
         raise HTTPException(status_code=422, detail=problem)
+
+    try:
+        record_console_score(db, user, definition["id"], payload.rom_sha1, payload.score, payload.session_id)
+    except Exception:
+        # A tournament problem must never lose the personal-best score.
+        db.rollback()
+        logger.exception("Could not record tournament score definition=%s user=%s", definition["id"], user.id)
 
     existing = db.query(AutoHighScore).filter(
         AutoHighScore.user_id == user.id,

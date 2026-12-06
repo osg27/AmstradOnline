@@ -1108,6 +1108,7 @@ export default function RoomPage() {
   const [raProgress, setRaProgress] = useState(null);
   const [autoScoreStatus, setAutoScoreStatus] = useState(null);
   const [autoScoreBoard, setAutoScoreBoard] = useState([]);
+  const [tournamentBoard, setTournamentBoard] = useState([]);
   const [recordingActive, setRecordingActive] = useState(false);
   const [recordingStartedAt, setRecordingStartedAt] = useState(0);
   const [recordingElapsed, setRecordingElapsed] = useState(0);
@@ -5705,6 +5706,22 @@ export default function RoomPage() {
     return romKey;
   }
 
+  // Tournament standings beside a console game, refreshed while playing.
+  useEffect(() => {
+    if (!tournamentCode || !['nes', 'snes', 'megadrive', 'mastersystem'].includes(roomSystem)) return undefined;
+    let active = true;
+    const load = async () => {
+      if (document.hidden) return;
+      try {
+        const scores = await apiFetch(`/auth/tournaments/${encodeURIComponent(tournamentCode)}/leaderboard`);
+        if (active && Array.isArray(scores)) setTournamentBoard(scores);
+      } catch { /* the next tick tries again */ }
+    };
+    load();
+    const timer = window.setInterval(load, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [tournamentCode, roomSystem]);
+
   // Keep the arcade board fresh while playing so other players' scores appear within seconds.
   useEffect(() => {
     if (!supportsMameScoreboard || !mameLeaderboardSupported || tournamentCode || !loadedDiskName) return undefined;
@@ -7496,6 +7513,28 @@ export default function RoomPage() {
           return;
         }
 
+        if (pendingGame?.id === localGameId && pendingGame.source === 'tournament-console') {
+          const code = pendingGame.tournamentCode || tournamentCode;
+          if (!code) throw new Error('This tournament launch is missing its tournament code.');
+          const token = localStorage.getItem('token');
+          const response = await fetch(
+            `${API_BASE_URL}/auth/tournaments/${encodeURIComponent(code)}/files/${encodeURIComponent(pendingGame.fileName)}`,
+            { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+          );
+          if (!response.ok) {
+            const errorBody = await response.json().catch(() => null);
+            throw new Error(errorBody?.detail || `Could not download ${pendingGame.fileName}`);
+          }
+          const gameBytes = new Uint8Array(await response.arrayBuffer());
+          if (cancelled) return;
+          const file = new File([gameBytes], pendingGame.fileName, { type: 'application/octet-stream' });
+          const loaded = await handleDiskSelected({ target: { files: [file], dataset: {}, value: '' } });
+          if (!loaded || cancelled) return;
+          sessionStorage.removeItem('oldstylegaming:pendingLocalGame');
+          if (!hostStartedRef.current && !hostStartingRef.current) await startHostSession();
+          return;
+        }
+
         if (pendingGame?.id === localGameId && pendingGame.source === 'vip-amiga-whdload') {
           const hasVipAccess = localStorage.getItem('isVip') === 'true'
             || localStorage.getItem('isAdmin') === 'true'
@@ -8217,11 +8256,12 @@ export default function RoomPage() {
   // saved row only when the live score beats it.
   const liveRun = autoSideScores && ['running', 'ended'].includes(autoScoreStatus.state);
   const liveScore = Number(autoScoreStatus?.score || 0);
+  const shownAutoBoard = tournamentCode ? tournamentBoard : autoScoreBoard;
   const autoLiveBoard = (() => {
-    if (!liveRun || liveScore <= 0) return autoScoreBoard;
-    const mine = autoScoreBoard.find((row) => row.username === username);
-    if (mine && mine.score >= liveScore) return autoScoreBoard;
-    const rows = autoScoreBoard.filter((row) => row.username !== username)
+    if (!liveRun || liveScore <= 0) return shownAutoBoard;
+    const mine = shownAutoBoard.find((row) => row.username === username);
+    if (mine && mine.score >= liveScore) return shownAutoBoard;
+    const rows = shownAutoBoard.filter((row) => row.username !== username)
       .concat({ username, score: liveScore, live: true })
       .sort((a, b) => b.score - a.score)
       .slice(0, 10);
@@ -8256,8 +8296,8 @@ export default function RoomPage() {
       />
     ) : autoSideScores && !(supportsMameScoreboard && loadedDiskName) ? (
       <ScorePanel
-        kicker="Auto scoreboard"
-        title={autoScoreStatus.title}
+        kicker={tournamentCode ? 'Tournament standings' : 'Auto scoreboard'}
+        title={tournamentCode ? tournamentTitle || autoScoreStatus.title : autoScoreStatus.title}
         status={liveRun
           ? `Your score now: ${liveScore.toLocaleString()}${autoScoreStatus.state === 'ended' ? ' (game over)' : ''}`
           : 'Start a new game and your score is recorded for you.'}

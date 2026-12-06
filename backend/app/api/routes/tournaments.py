@@ -15,6 +15,9 @@ from sqlalchemy.orm import Session
 from app.api.routes.auth import get_current_user, is_admin_user, require_verified_user
 from app.core.database import get_db
 from app.core.entitlements import require_entitlement
+from app.highscores.auto.registry import (
+    SUPPORTED_SYSTEMS, get_definition, list_definitions, rom_sha1_candidates, title_key,
+)
 from app.models.tournament import Tournament, TournamentEntry, TournamentNotification, TournamentScore
 from app.models.user import User
 from app.schemas.tournament import TournamentScoreSubmit
@@ -32,6 +35,13 @@ TOURNAMENT_HI_TEMPLATES_PATH = Path(__file__).resolve().parents[2] / "data" / "m
 TOURNAMENT_NAMES_PATH = Path(__file__).resolve().parents[2] / "data" / "mame_tournament_names.json"
 TOURNAMENT_ROM_DIR = Path(os.getenv("TOURNAMENT_ROM_DIR", Path(__file__).resolve().parents[2] / "storage" / "tournaments"))
 MAX_TOURNAMENT_ROM_BYTES = 256 * 1024 * 1024
+MAX_CONSOLE_ROM_BYTES = 16 * 1024 * 1024
+CONSOLE_ROM_EXTENSIONS = (".nes", ".sfc", ".smc", ".md", ".gen", ".smd", ".bin", ".sms")
+CONSOLE_SYSTEM_LABELS = {"nes": "NES", "snes": "SNES", "megadrive": "Mega Drive", "mastersystem": "Master System"}
+
+
+def tournament_rom_path(tournament: Tournament) -> Path:
+    return TOURNAMENT_ROM_DIR / f"{tournament.code}.{'rom' if tournament.definition_id else 'zip'}"
 
 
 def load_tournament_hi_templates() -> dict[str, dict]:
@@ -88,6 +98,8 @@ def serialize_tournament(tournament: Tournament, db: Session, user_id: int) -> d
         "name": tournament.name,
         "rom_name": tournament.rom_name,
         "display_name": tournament.display_name,
+        "system": tournament.system,
+        "definition_id": tournament.definition_id,
         "creator_user_id": tournament.creator_user_id,
         "is_creator": tournament.creator_user_id == user_id,
         "starts_at": tournament.starts_at,
@@ -136,10 +148,115 @@ def tournament_ready_games() -> list[dict]:
     return sorted(games, key=lambda game: (game["display_name"].casefold(), game["rom_name"]))
 
 
+def console_ready_games() -> list[dict]:
+    """NES, SNES, Mega Drive and Master System games with an automatic scoreboard."""
+    games = [
+        {
+            "rom_name": definition["id"],
+            "display_name": definition["title"],
+            "system": CONSOLE_SYSTEM_LABELS[definition["system"]],
+            "console_system": definition["system"],
+            "file_name": None,
+        }
+        for definition in list_definitions()
+        if definition["system"] in SUPPORTED_SYSTEMS
+    ]
+    return sorted(games, key=lambda game: (game["display_name"].casefold(), game["rom_name"]))
+
+
 @router.get("/games")
 def tournament_games(_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     require_entitlement(_user, db, "create_tournaments")
-    return tournament_ready_games()
+    return tournament_ready_games() + console_ready_games()
+
+
+def create_console_tournament(name, definition, duration_hours, is_public, rom_file, user, db):
+    uploaded_name = Path(rom_file.filename or "").name
+    if not uploaded_name.lower().endswith(CONSOLE_ROM_EXTENSIONS):
+        raise HTTPException(status_code=400, detail="Upload the unzipped ROM file for this game")
+    data = rom_file.file.read(MAX_CONSOLE_ROM_BYTES + 1)
+    if not data:
+        raise HTTPException(status_code=400, detail="Tournament ROM is empty")
+    if len(data) > MAX_CONSOLE_ROM_BYTES:
+        raise HTTPException(status_code=413, detail="Tournament ROM exceeds the 16 MB limit")
+    hashes = rom_sha1_candidates(definition["system"], data)
+    if not any(item in definition["sha1"] for item in hashes) and title_key(uploaded_name) != title_key(definition["title"]):
+        raise HTTPException(status_code=400, detail=f"That file does not look like {definition['title']}")
+    starts_at = utc_now()
+    tournament = Tournament(
+        code="".join(random.choice(CODE_CHARS) for _ in range(8)),
+        name=name.strip(),
+        creator_user_id=user.id,
+        rom_name=definition["id"],
+        display_name=definition["title"],
+        rom_file_name=uploaded_name,
+        system=definition["system"],
+        definition_id=definition["id"],
+        rom_hashes=",".join(hashes)[:400],
+        is_public=is_public,
+        starts_at=starts_at,
+        ends_at=starts_at + timedelta(hours=duration_hours),
+    )
+    while db.query(Tournament).filter(Tournament.code == tournament.code).first():
+        tournament.code = "".join(random.choice(CODE_CHARS) for _ in range(8))
+    TOURNAMENT_ROM_DIR.mkdir(parents=True, exist_ok=True)
+    target = tournament_rom_path(tournament)
+    try:
+        target.write_bytes(data)
+        db.add(tournament)
+        db.flush()
+        db.add(TournamentEntry(tournament_id=tournament.id, user_id=user.id))
+        db.commit()
+    except Exception:
+        db.rollback()
+        target.unlink(missing_ok=True)
+        raise
+    db.refresh(tournament)
+    return {**serialize_tournament(tournament, db, user.id), "can_delete": True}
+
+
+def record_console_score(db: Session, user: User, definition_id: str, rom_sha1: str, score: int, session_id: str) -> None:
+    """Add an automatic-scoreboard score to every active tournament for that game the player joined.
+
+    Only runs on the tournament's own ROM count. Best score wins; overtaken players are notified.
+    """
+    now = utc_now()
+    tournaments = db.query(Tournament).join(TournamentEntry, TournamentEntry.tournament_id == Tournament.id).filter(
+        Tournament.definition_id == definition_id,
+        TournamentEntry.user_id == user.id,
+    ).all()
+    for tournament in tournaments:
+        if tournament_status(tournament) != "active":
+            continue
+        if rom_sha1.lower() not in (tournament.rom_hashes or "").split(","):
+            continue
+        existing = db.query(TournamentScore).filter(
+            TournamentScore.tournament_id == tournament.id, TournamentScore.user_id == user.id,
+        ).first()
+        if existing and existing.score >= score:
+            continue
+        previous_best = existing.score if existing else -1
+        if existing:
+            existing.score = score
+            existing.session_id = session_id[:128]
+            existing.achieved_at = now
+            existing.updated_at = now
+        else:
+            db.add(TournamentScore(
+                tournament_id=tournament.id, user_id=user.id, score=score,
+                session_id=session_id[:128], achieved_at=now, updated_at=now,
+            ))
+        for overtaken in db.query(TournamentScore).filter(
+            TournamentScore.tournament_id == tournament.id,
+            TournamentScore.user_id != user.id,
+            TournamentScore.score > previous_best,
+            TournamentScore.score < score,
+        ).all():
+            db.add(TournamentNotification(
+                tournament_id=tournament.id, recipient_user_id=overtaken.user_id,
+                actor_user_id=user.id, actor_score=score, created_at=now,
+            ))
+    db.commit()
 
 
 @router.post("")
@@ -153,6 +270,9 @@ def create_tournament(
     db: Session = Depends(get_db),
 ):
     require_entitlement(user, db, "create_tournaments")
+    console_definition = get_definition(rom_name.strip()) if ":" in rom_name else None
+    if console_definition:
+        return create_console_tournament(name, console_definition, duration_hours, is_public, rom_file, user, db)
     rom_name = normalise_rom_name(rom_name)
     ready_game = next((item for item in tournament_ready_games() if item["rom_name"] == rom_name), None)
     if not ready_game:
@@ -293,7 +413,7 @@ def delete_tournament(code: str, user: User = Depends(get_current_user), db: Ses
     )
     db.delete(tournament)
     db.commit()
-    (TOURNAMENT_ROM_DIR / f"{tournament.code}.zip").unlink(missing_ok=True)
+    tournament_rom_path(tournament).unlink(missing_ok=True)
     return {"deleted": True, "code": tournament.code}
 
 
@@ -360,6 +480,18 @@ def tournament_game(code: str, user: User = Depends(get_current_user), db: Sessi
     if tournament_status(tournament) != "active":
         raise HTTPException(status_code=409, detail="Tournament play is not currently active")
     filename = tournament.rom_file_name
+    if tournament.definition_id:
+        if not filename or not tournament_rom_path(tournament).is_file():
+            raise HTTPException(status_code=404, detail="Tournament ROM is unavailable")
+        return {
+            "id": f"tournament:{tournament.code}:{tournament.definition_id}",
+            "title": tournament.display_name,
+            "file_name": filename,
+            "rom_name": tournament.rom_name,
+            "system": tournament.system,
+            "definition_id": tournament.definition_id,
+            "save_namespace": f"tournament-{tournament.code}-entrant-{user.id}",
+        }
     hi_config = load_tournament_hi_templates().get(tournament.rom_name)
     hi_template = hi_config.get("template") if hi_config else None
     if not filename or not hi_template or not (TOURNAMENT_ROM_DIR / f"{tournament.code}.zip").is_file():
@@ -385,12 +517,12 @@ def tournament_file(code: str, filename: str, user: User = Depends(get_current_u
     require_entry(tournament, user, db)
     if tournament_status(tournament) != "active" or filename != tournament.rom_file_name:
         raise HTTPException(status_code=404, detail="Tournament ROM is unavailable")
-    target = TOURNAMENT_ROM_DIR / f"{tournament.code}.zip"
+    target = tournament_rom_path(tournament)
     if not target.is_file():
         raise HTTPException(status_code=404, detail="Tournament ROM is unavailable")
     return FileResponse(
         target,
-        media_type="application/zip",
+        media_type="application/octet-stream" if tournament.definition_id else "application/zip",
         filename=filename,
         headers={"Cache-Control": "private, max-age=3600"},
     )
