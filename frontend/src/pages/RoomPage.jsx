@@ -1107,6 +1107,7 @@ export default function RoomPage() {
   const [chatUnread, setChatUnread] = useState(0);
   const [raProgress, setRaProgress] = useState(null);
   const [autoScoreStatus, setAutoScoreStatus] = useState(null);
+  const [autoScoreBoard, setAutoScoreBoard] = useState([]);
   const [recordingActive, setRecordingActive] = useState(false);
   const [recordingStartedAt, setRecordingStartedAt] = useState(0);
   const [recordingElapsed, setRecordingElapsed] = useState(0);
@@ -8194,7 +8195,10 @@ export default function RoomPage() {
   const inputName = menuInputType === 'pad' || menuInputType === 'stick'
     ? padInfo.name || 'Controller'
     : menuInputType === 'touch' ? 'Touch controls' : 'Keyboard';
-  const hasSideScores = (supportsMameScoreboard && Boolean(loadedDiskName) && mameLeaderboardSupported) || supportsAmigaScoreboard;
+  // Automatic scoreboard beside the game while a recognised game is played solo.
+  const autoSideScores = supportsAutoScores && isSoloMode && Boolean(autoScoreStatus?.title)
+    && ['supported', 'waiting', 'running', 'ended'].includes(autoScoreStatus.state);
+  const hasSideScores = (supportsMameScoreboard && Boolean(loadedDiskName) && mameLeaderboardSupported) || supportsAmigaScoreboard || autoSideScores;
   const sideLayout = sideLayoutFor({
     viewport,
     width: windowWidth,
@@ -8220,6 +8224,16 @@ export default function RoomPage() {
         saving={amigaScoreBusy}
         saveLabel="Save score now"
         onSave={isHost ? saveAmigaScoreNow : null}
+      />
+    ) : autoSideScores && !(supportsMameScoreboard && loadedDiskName) ? (
+      <ScorePanel
+        kicker="Auto scoreboard"
+        title={autoScoreStatus.title}
+        status={autoScoreStatus.state === 'running' || autoScoreStatus.state === 'ended'
+          ? `Your score now: ${Number(autoScoreStatus.score || 0).toLocaleString()}${autoScoreStatus.state === 'ended' ? ' (game over)' : ''}`
+          : 'Start a new game and your score is recorded for you.'}
+        entries={autoScoreBoard}
+        username={username}
       />
     ) : (
       <ScorePanel
@@ -8745,6 +8759,7 @@ export default function RoomPage() {
             frameLoadCount={emulatorFrameLoadCount}
             solo={isSoloMode}
             onStatus={setAutoScoreStatus}
+            onBoard={setAutoScoreBoard}
           />
         </>
       ),
