@@ -440,6 +440,8 @@
           definition = null;
           status("disabled");
         } else lookup();
+      } else if (message.type === "osg_autoscore_recheck") {
+        if (enabled && !definition && candidates) lookup();
       } else if (message.type === "osg_autoscore_probe") {
         post({ type: "osg_autoscore_ready" });
       } else if (message.type === "osg_autoscore_definition" && message.generation === generation && enabled) {

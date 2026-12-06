@@ -74,6 +74,14 @@ export default function AutoScoresPlay({ system, frameRef, frameLoadCount, solo,
     };
   }, [system, frameRef, frameLoadCount, solo, loadBoard]);
 
+  const recheckedTitle = useRef('');
+  useEffect(() => {
+    // The first lookup can run before the room knows the game's name; ask again once it does.
+    if (!solo || !gameTitle || status.state !== 'unsupported' || recheckedTitle.current === gameTitle) return;
+    recheckedTitle.current = gameTitle;
+    frameRef.current?.contentWindow?.postMessage({ type: 'osg_autoscore_recheck' }, location.origin);
+  }, [solo, gameTitle, status.state, frameRef]);
+
   const supported = !['unsupported', 'disabled', 'identifying'].includes(status.state);
   return (
     <div className="auto-scores">

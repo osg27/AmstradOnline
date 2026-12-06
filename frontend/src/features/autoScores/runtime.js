@@ -67,6 +67,9 @@ export function createAutoScores({ getCore, system }) {
       enabled = next;
       if (!enabled) { dropTracker('Automatic scoreboard is only available in solo play'); definition = null; status('disabled'); }
       else lookup();
+    } else if (message.type === 'osg_autoscore_recheck') {
+      // The room learned the game's name after the first lookup: try the title fallback.
+      if (enabled && !definition && candidates) lookup();
     } else if (message.type === 'osg_autoscore_probe') {
       post({ type: 'osg_autoscore_ready' });
     } else if (message.type === 'osg_autoscore_definition' && message.generation === generation && enabled) {
