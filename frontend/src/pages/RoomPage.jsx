@@ -8198,6 +8198,20 @@ export default function RoomPage() {
   // Automatic scoreboard beside the game while a recognised game is played solo.
   const autoSideScores = supportsAutoScores && isSoloMode && Boolean(autoScoreStatus?.title)
     && ['supported', 'waiting', 'running', 'ended'].includes(autoScoreStatus.state);
+  // Slot the run in progress into the board as it happens, replacing the player's own
+  // saved row only when the live score beats it.
+  const liveRun = autoSideScores && ['running', 'ended'].includes(autoScoreStatus.state);
+  const liveScore = Number(autoScoreStatus?.score || 0);
+  const autoLiveBoard = (() => {
+    if (!liveRun || liveScore <= 0) return autoScoreBoard;
+    const mine = autoScoreBoard.find((row) => row.username === username);
+    if (mine && mine.score >= liveScore) return autoScoreBoard;
+    const rows = autoScoreBoard.filter((row) => row.username !== username)
+      .concat({ username, score: liveScore, live: true })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 10);
+    return rows.map((row, index) => ({ ...row, rank: index + 1 }));
+  })();
   const hasSideScores = (supportsMameScoreboard && Boolean(loadedDiskName) && mameLeaderboardSupported) || supportsAmigaScoreboard || autoSideScores;
   const sideLayout = sideLayoutFor({
     viewport,
@@ -8229,10 +8243,10 @@ export default function RoomPage() {
       <ScorePanel
         kicker="Auto scoreboard"
         title={autoScoreStatus.title}
-        status={autoScoreStatus.state === 'running' || autoScoreStatus.state === 'ended'
-          ? `Your score now: ${Number(autoScoreStatus.score || 0).toLocaleString()}${autoScoreStatus.state === 'ended' ? ' (game over)' : ''}`
+        status={liveRun
+          ? `Your score now: ${liveScore.toLocaleString()}${autoScoreStatus.state === 'ended' ? ' (game over)' : ''}`
           : 'Start a new game and your score is recorded for you.'}
-        entries={autoScoreBoard}
+        entries={autoLiveBoard}
         username={username}
       />
     ) : (

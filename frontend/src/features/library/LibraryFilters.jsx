@@ -3,7 +3,7 @@ import React from 'react';
 /** Search box plus the small filter row: genre, show clones (arcade), box art only. */
 export default function LibraryFilters({
   query, onQuery, genreFilter, onGenre, genres,
-  showClonesAvailable, showClones, onShowClones, boxArtOnly, onBoxArtOnly,
+  showClonesAvailable, showClones, onShowClones, boxArtOnly, onBoxArtOnly, autoScoresOnly, onAutoScoresOnly,
 }) {
   return (
     <div className="osg-lib-filters">
@@ -34,6 +34,10 @@ export default function LibraryFilters({
         <label className="osg-lib-toggle">
           <input type="checkbox" checked={boxArtOnly} onChange={(event) => onBoxArtOnly(event.target.checked)} />
           <span>Box art only</span>
+        </label>
+        <label className="osg-lib-toggle" title="NES, SNES, Mega Drive and Master System games that record scores automatically (matched by title)">
+          <input type="checkbox" checked={Boolean(autoScoresOnly)} onChange={(event) => onAutoScoresOnly(event.target.checked)} />
+          <span>Auto scoreboard only</span>
         </label>
       </div>
     </div>

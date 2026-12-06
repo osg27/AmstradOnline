@@ -54,6 +54,7 @@ import { scanFiles as scanReleaseFiles } from '../features/localLibrary/core/sca
 import { groupGames as groupReleaseFiles } from '../features/localLibrary/core/group';
 import { prepareLocalGameLaunch } from '../features/localLibrary/services/localGameLaunchAdapter';
 import { c64CanonicalTitle } from '../features/localLibrary/core/c64Title';
+import { likelyHasAutoScoreboard } from '../features/autoScores/libraryMatch';
 import { normaliseFilename } from '../features/localLibrary/core/normalise';
 
 const PREFERRED_VARIANTS_KEY = 'localLibraryPreferredVariants';
@@ -2205,6 +2206,7 @@ export default function LocalLibraryPage({ embedded = false, onboarding = false,
   const [vipPreparation, setVipPreparation] = useState(null);
   const [remoteFallback, setRemoteFallback] = useState(null);
   const [showArcadeClones, setShowArcadeClones] = useState(searchParams.get('clones') === '1');
+  const [showAutoScoresOnly, setShowAutoScoresOnly] = useState(false);
   const [showBoxArtOnly, setShowBoxArtOnly] = useState(() => (
     searchParams.has('boxArt')
       ? searchParams.get('boxArt') === '1'
@@ -2978,11 +2980,12 @@ export default function LocalLibraryPage({ embedded = false, onboarding = false,
   const filteredGames = useMemo(() => {
     return activeLibraryGames
       .filter((game) => !showBoxArtOnly || (Boolean(game.boxArtUrl) && !brokenBoxArtIds.has(game.id)))
+      .filter((game) => !showAutoScoresOnly || likelyHasAutoScoreboard(game.system, canonicalLibraryTitle(game)))
       .filter((game) => genreFilter === 'all' || genresForGame(game, genreIndex).includes(genreFilter))
       .filter((game) => matchesLibraryQuery(game, deferredQuery)
         || genresForGame(game, genreIndex).some((genre) => genre.toLowerCase().includes(deferredQuery.trim().toLowerCase())))
       .sort((a, b) => a.title.localeCompare(b.title));
-  }, [activeLibraryGames, brokenBoxArtIds, deferredQuery, genreFilter, genreIndex, showBoxArtOnly]);
+  }, [activeLibraryGames, brokenBoxArtIds, deferredQuery, genreFilter, genreIndex, showBoxArtOnly, showAutoScoresOnly]);
   const hiddenArcadeCloneCount = useMemo(
     () => {
       if (activeSystem !== 'all' && activeSystem !== 'arcade' && activeSystem !== 'favourites') return 0;
@@ -3042,7 +3045,7 @@ export default function LocalLibraryPage({ embedded = false, onboarding = false,
 
   useEffect(() => {
     setRenderLimit(LIBRARY_PAGE_SIZE);
-  }, [activeSystem, genreFilter, query, showArcadeClones, showBoxArtOnly]);
+  }, [activeSystem, genreFilter, query, showArcadeClones, showBoxArtOnly, showAutoScoresOnly]);
 
   useEffect(() => {
     if (!canShowMoreGames) return undefined;
@@ -3518,7 +3521,7 @@ export default function LocalLibraryPage({ embedded = false, onboarding = false,
     favouriteCount,
     activeSystem,
   });
-  const filtersActive = Boolean(query.trim()) || genreFilter !== 'all' || showBoxArtOnly;
+  const filtersActive = Boolean(query.trim()) || genreFilter !== 'all' || showBoxArtOnly || showAutoScoresOnly;
   const emptyState = describeLibraryEmptyState({
     loading: !shelfGames.length && (libraryLoading || !sourcesReady),
     totalGames: shelfGames.length ? groupedGames.length : 0,
@@ -3559,6 +3562,7 @@ export default function LocalLibraryPage({ embedded = false, onboarding = false,
     setQuery('');
     setGenreFilter('all');
     setShowBoxArtOnly(false);
+    setShowAutoScoresOnly(false);
     setActiveSystem('all');
   }
 
@@ -3794,6 +3798,8 @@ export default function LocalLibraryPage({ embedded = false, onboarding = false,
                   onShowClones={setShowArcadeClones}
                   boxArtOnly={showBoxArtOnly}
                   onBoxArtOnly={setShowBoxArtOnly}
+                  autoScoresOnly={showAutoScoresOnly}
+                  onAutoScoresOnly={setShowAutoScoresOnly}
                 />
               </>
             ) : null}
