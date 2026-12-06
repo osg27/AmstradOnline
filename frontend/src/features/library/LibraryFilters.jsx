@@ -35,9 +35,9 @@ export default function LibraryFilters({
           <input type="checkbox" checked={boxArtOnly} onChange={(event) => onBoxArtOnly(event.target.checked)} />
           <span>Box art only</span>
         </label>
-        <label className="osg-lib-toggle" title="NES, SNES, Mega Drive and Master System games that record scores automatically (matched by title)">
+        <label className="osg-lib-toggle" title="Games with an online scoreboard: arcade, NES, SNES, Mega Drive and Master System (console games matched by title)">
           <input type="checkbox" checked={Boolean(autoScoresOnly)} onChange={(event) => onAutoScoresOnly(event.target.checked)} />
-          <span>Auto scoreboard only</span>
+          <span>Scoreboard only</span>
         </label>
       </div>
     </div>

@@ -5705,6 +5705,21 @@ export default function RoomPage() {
     return romKey;
   }
 
+  // Keep the arcade board fresh while playing so other players' scores appear within seconds.
+  useEffect(() => {
+    if (!supportsMameScoreboard || !mameLeaderboardSupported || tournamentCode || !loadedDiskName) return undefined;
+    const romKey = getArcadeLeaderboardKey(loadedDiskName);
+    const timer = window.setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const scores = await apiFetch(`/scores/mame/leaderboards/${encodeURIComponent(romKey)}`);
+        if (Array.isArray(scores)) setMameLeaderboard(scores);
+      } catch { /* the next tick tries again */ }
+    }, 5000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supportsMameScoreboard, mameLeaderboardSupported, tournamentCode, loadedDiskName]);
+
   async function refreshMameLeaderboard(fileName = loadedDiskName) {
     if (!supportsMameScoreboard || !fileName) {
       setMameLeaderboard([]);

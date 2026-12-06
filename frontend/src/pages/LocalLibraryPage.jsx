@@ -2207,6 +2207,7 @@ export default function LocalLibraryPage({ embedded = false, onboarding = false,
   const [remoteFallback, setRemoteFallback] = useState(null);
   const [showArcadeClones, setShowArcadeClones] = useState(searchParams.get('clones') === '1');
   const [showAutoScoresOnly, setShowAutoScoresOnly] = useState(false);
+  const [mameScoreboardRoms, setMameScoreboardRoms] = useState(null);
   const [showBoxArtOnly, setShowBoxArtOnly] = useState(() => (
     searchParams.has('boxArt')
       ? searchParams.get('boxArt') === '1'
@@ -2977,15 +2978,30 @@ export default function LocalLibraryPage({ embedded = false, onboarding = false,
     });
     return [...counts.entries()].sort(([left], [right]) => left.localeCompare(right));
   }, [activeLibraryGames, genreIndex]);
+  useEffect(() => {
+    // Arcade games with an online leaderboard, fetched once when the filter is first used.
+    if (!showAutoScoresOnly || mameScoreboardRoms) return;
+    let active = true;
+    apiFetch('/scores/mame/leaderboards')
+      .then((games) => {
+        if (!active) return;
+        const list = Array.isArray(games) ? games : [];
+        setMameScoreboardRoms(new Set(list.filter((item) => item.enabled && item.leaderboard_supported).map((item) => item.rom_name)));
+      })
+      .catch(() => { if (active) setMameScoreboardRoms(new Set()); });
+    return () => { active = false; };
+  }, [showAutoScoresOnly, mameScoreboardRoms]);
   const filteredGames = useMemo(() => {
     return activeLibraryGames
       .filter((game) => !showBoxArtOnly || (Boolean(game.boxArtUrl) && !brokenBoxArtIds.has(game.id)))
-      .filter((game) => !showAutoScoresOnly || likelyHasAutoScoreboard(game.system, canonicalLibraryTitle(game)))
+      .filter((game) => !showAutoScoresOnly || (game.system === 'arcade'
+        ? Boolean(mameScoreboardRoms?.has(mame2003PlusTitles[arcadeRomKey(game.fileName)]?.parent || arcadeRomKey(game.fileName)))
+        : likelyHasAutoScoreboard(game.system, canonicalLibraryTitle(game))))
       .filter((game) => genreFilter === 'all' || genresForGame(game, genreIndex).includes(genreFilter))
       .filter((game) => matchesLibraryQuery(game, deferredQuery)
         || genresForGame(game, genreIndex).some((genre) => genre.toLowerCase().includes(deferredQuery.trim().toLowerCase())))
       .sort((a, b) => a.title.localeCompare(b.title));
-  }, [activeLibraryGames, brokenBoxArtIds, deferredQuery, genreFilter, genreIndex, showBoxArtOnly, showAutoScoresOnly]);
+  }, [activeLibraryGames, brokenBoxArtIds, deferredQuery, genreFilter, genreIndex, showBoxArtOnly, showAutoScoresOnly, mameScoreboardRoms]);
   const hiddenArcadeCloneCount = useMemo(
     () => {
       if (activeSystem !== 'all' && activeSystem !== 'arcade' && activeSystem !== 'favourites') return 0;
