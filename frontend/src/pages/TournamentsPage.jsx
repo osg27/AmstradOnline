@@ -112,7 +112,7 @@ export default function TournamentsPage() {
         .filter((game) => game.system === 'arcade' && /\.zip$/i.test(game.fileName || game.path || ''));
       const localRomNames = new Set(localMameGames.map((game) => tournamentRomKey(game.fileName || game.path)));
       const tournamentGames = (Array.isArray(availableGames) ? availableGames : [])
-        .filter((game) => localRomNames.has(game.rom_name));
+        .filter((game) => game.console_system || localRomNames.has(game.rom_name));
       setLibraryGames(localMameGames);
       setGames(tournamentGames);
       if (canCreateTournaments && !tournamentGames.length) {
