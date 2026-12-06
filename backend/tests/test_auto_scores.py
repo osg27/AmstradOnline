@@ -212,3 +212,10 @@ def test_global_switch_env(monkeypatch):
     from app.api.routes.auto_scores import is_disabled
     monkeypatch.setenv("AUTO_SCORES_ENABLED", "false")
     assert is_disabled(None, "anything") is True
+
+
+def test_title_fallback_for_other_versions():
+    from app.highscores.auto.registry import find_by_title, title_key
+    assert title_key("Gradius III (USA).sfc") == title_key("Gradius III")
+    assert find_by_title("snes", "Gradius III (Japan) (Rev 1).sfc")["id"].startswith("snes:")
+    assert find_by_title("snes", "No Such Game (USA)") is None

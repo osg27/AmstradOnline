@@ -14,13 +14,15 @@ const STATE_TEXT = {
 
 // Mounted for NES, SNES, Mega Drive and Master System rooms. Talks to the emulator
 // iframe (which does the RAM reading) and to the API using the player's own login.
-export default function AutoScoresPlay({ system, frameRef, frameLoadCount, solo, onStatus, onBoard }) {
+export default function AutoScoresPlay({ system, frameRef, frameLoadCount, solo, onStatus, onBoard, gameTitle }) {
   const [status, setStatus] = useState({ state: 'identifying' });
   const [board, setBoard] = useState([]);
   const [message, setMessage] = useState('');
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
   const definitionRef = useRef(null);
+  const titleRef = useRef(gameTitle);
+  titleRef.current = gameTitle;
   const onBoardRef = useRef(onBoard);
   onBoardRef.current = onBoard;
   useEffect(() => { onBoardRef.current?.(board); }, [board]);
@@ -36,7 +38,7 @@ export default function AutoScoresPlay({ system, frameRef, frameLoadCount, solo,
     let active = true;
     const send = (payload) => frame?.contentWindow?.postMessage(payload, location.origin);
     const bridge = createAutoScoreBridge({
-      system, apiFetch, send,
+      system, apiFetch, send, getTitle: () => titleRef.current,
       onSubmitted: (definitionId) => loadBoard(definitionId),
       onStatus: (update) => {
         if (!active) return;

@@ -4,6 +4,7 @@ Definitions are read-only data shipped with the app. Whether a definition is
 currently switched on is an administrator setting stored in the database.
 """
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -12,18 +13,31 @@ SUPPORTED_SYSTEMS = ("nes", "snes", "megadrive", "mastersystem")
 MAX_SHA1_CANDIDATES = 8
 
 
+_ROMAN = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"}
+_EXTENSION = re.compile(r"\.(?:nes|sfc|smc|md|gen|smd|bin|sms|zip|7z)$", re.I)
+
+
+def title_key(title):
+    """Loose title key shared with the frontend (features/autoScores/libraryMatch.js)."""
+    text = _EXTENSION.sub("", str(title or "").strip()).lower()
+    text = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", text).replace("&", " and ")
+    words = re.sub(r"[^a-z0-9]+", " ", text).split()
+    return "".join(_ROMAN.get(word, word) for word in words if word != "the")
+
+
 @lru_cache(maxsize=1)
 def _load():
     try:
         document = json.loads(DEFINITIONS_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}, {}, {}
-    by_id, by_sha1 = {}, {}
+    by_id, by_sha1, by_title = {}, {}, {}
     for definition in document.get("definitions", []):
         by_id[definition["id"]] = definition
+        by_title.setdefault((definition["system"], title_key(definition["title"])), definition)
         for sha1 in definition["sha1"]:
             by_sha1[(definition["system"], sha1)] = definition
-    return by_id, by_sha1, document.get("source", {})
+    return by_id, by_sha1, document.get("source", {}), by_title
 
 
 def get_definition(definition_id):
@@ -38,6 +52,12 @@ def find_by_sha1(system, candidates):
         if match:
             return match, sha1.lower()
     return None, None
+
+
+def find_by_title(system, title):
+    """Fallback for other versions of a game whose ROM hash is not in the definitions."""
+    key = title_key(title)
+    return _load()[3].get((system, key)) if key else None
 
 
 def list_definitions(system=None):

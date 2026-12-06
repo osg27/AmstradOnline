@@ -10,7 +10,7 @@ from app.api.routes.admin import require_admin
 from app.api.routes.auth import require_verified_user
 from app.core.database import get_db
 from app.highscores.auto.registry import (
-    SUPPORTED_SYSTEMS, attribution, find_by_sha1, get_definition, list_definitions,
+    SUPPORTED_SYSTEMS, attribution, find_by_sha1, find_by_title, get_definition, list_definitions,
 )
 from app.models.auto_score import AutoHighScore, AutoScoreSetting
 from app.models.user import User
@@ -44,7 +44,7 @@ def is_disabled(db: Session, definition_id: str) -> bool:
 
 def validate_submission(definition: dict, payload: AutoScoreSubmit) -> str | None:
     """Return a rejection reason, or None when the submission is plausible."""
-    if payload.rom_sha1.lower() not in definition["sha1"]:
+    if payload.rom_sha1.lower() not in definition["sha1"] and not payload.title_match:
         return "ROM does not match this definition"
     if not payload.started_at_zero:
         return "Run was not observed from the start of a game"
@@ -60,14 +60,19 @@ def resolve_definition(
     system: str = Query(max_length=32),
     sha1: str = Query(min_length=40, max_length=400, description="Comma separated candidate SHA-1 hashes"),
     db: Session = Depends(get_db),
+    title: str = Query(default="", max_length=200, description="Game or file name, used when no hash matches"),
 ):
     if system not in SUPPORTED_SYSTEMS:
         raise HTTPException(status_code=404, detail="Automatic scoreboards are not available for this system")
     candidates = [item.strip().lower() for item in sha1.split(",") if item.strip()]
     definition, matched = find_by_sha1(system, candidates)
+    matched_by = "sha1"
+    if not definition and isinstance(title, str) and title.strip() and candidates:
+        # Another region or revision: try the definition anyway; the run rules decide.
+        definition, matched, matched_by = find_by_title(system, title), candidates[0], "title"
     if not definition or is_disabled(db, definition["id"]):
         raise HTTPException(status_code=404, detail="No automatic scoreboard for this game")
-    return {"matched_sha1": matched, "definition": definition}
+    return {"matched_sha1": matched, "matched_by": matched_by, "definition": definition}
 
 
 @router.get("/leaderboards/{definition_id:path}")

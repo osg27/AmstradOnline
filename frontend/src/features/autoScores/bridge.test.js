@@ -46,7 +46,7 @@ describe('automatic scoreboard bridge', () => {
     expect(path).toBe('/scores/auto/submit');
     expect(options.method).toBe('POST');
     expect(JSON.parse(options.body)).toEqual({
-      definition_id: 'nes:Test', rom_sha1: SHA, score: 1234, session_id: 's1', started_at_zero: true, run_frames: 900,
+      definition_id: 'nes:Test', rom_sha1: SHA, score: 1234, session_id: 's1', started_at_zero: true, title_match: false, run_frames: 900,
     });
     expect(onStatus).toHaveBeenCalledWith({ submitResult: 'new-best', score: 1234, personalBest: 1234 });
     expect(onSubmitted).toHaveBeenCalledWith('nes:Test');

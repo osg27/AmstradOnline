@@ -9,6 +9,8 @@ class AutoScoreSubmit(BaseModel):
     # Evidence from the in-browser tracker: the run was seen starting from score 0
     # and lasted this many emulated frames.
     started_at_zero: bool
+    # The ROM is another version of the game, matched by title instead of SHA-1.
+    title_match: bool = False
     run_frames: int = Field(ge=0, le=10**9)
 
 

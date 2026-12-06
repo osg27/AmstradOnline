@@ -8774,6 +8774,7 @@ export default function RoomPage() {
             solo={isSoloMode}
             onStatus={setAutoScoreStatus}
             onBoard={setAutoScoreBoard}
+            gameTitle={loadedDiskName}
           />
         </>
       ),

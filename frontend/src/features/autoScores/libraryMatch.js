@@ -7,6 +7,8 @@ const ROMAN = { ii: '2', iii: '3', iv: '4', v: '5', vi: '6', vii: '7', viii: '8'
 // the room confirms it from the ROM hash once the game starts.
 export function titleKey(title) {
   return String(title || '')
+    .trim()
+    .replace(/\.(?:nes|sfc|smc|md|gen|smd|bin|sms|zip|7z)$/i, '')
     .toLowerCase()
     .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
     .replace(/&/g, ' and ')

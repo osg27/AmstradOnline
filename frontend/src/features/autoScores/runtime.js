@@ -23,6 +23,7 @@ export function createAutoScores({ getCore, system }) {
   let tracker = null;
   let definition = null;
   let matchedSha1 = null;
+  let matchedBy = null;
   let candidates = null;
   let sessionId = null;
   let generation = 0;
@@ -43,7 +44,7 @@ export function createAutoScores({ getCore, system }) {
       definition,
       readBytes: (variable) => readBusBytes(system, (offset, length) => read(getCore(), offset, length), variable.address, variable.size),
       submit: (run) => post({
-        type: 'osg_autoscore_submit', definitionId: definition.id, romSha1: matchedSha1, sessionId, ...run,
+        type: 'osg_autoscore_submit', definitionId: definition.id, romSha1: matchedSha1, titleMatch: matchedBy === 'title', sessionId, ...run,
       }),
       onChange: (state) => status(state.state, { reason: state.reason, score: state.score, submitted: state.submitted }),
     });
@@ -72,6 +73,7 @@ export function createAutoScores({ getCore, system }) {
       if (!message.definition) { definition = null; status('unsupported'); return; }
       definition = message.definition;
       matchedSha1 = message.matchedSha1;
+      matchedBy = message.matchedBy;
       status('supported');
       if (running) buildTracker();
     }

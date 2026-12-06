@@ -390,6 +390,7 @@
     let tracker = null;
     let definition = null;
     let matchedSha1 = null;
+    let matchedBy = null;
     let candidates = null;
     let sessionId = null;
     let generation = 0;
@@ -413,6 +414,7 @@
           type: "osg_autoscore_submit",
           definitionId: definition.id,
           romSha1: matchedSha1,
+          titleMatch: matchedBy === "title",
           sessionId,
           ...run
         }),
@@ -448,6 +450,7 @@
         }
         definition = message.definition;
         matchedSha1 = message.matchedSha1;
+        matchedBy = message.matchedBy;
         status("supported");
         if (running) buildTracker();
       }
