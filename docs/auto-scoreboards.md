@@ -79,6 +79,13 @@ reason. A disabled definition stops accepting scores, stops resolving for new ga
 hides its leaderboard; nothing is deleted, so re-enabling restores it. API:
 `GET/PATCH /auth/admin/auto-scores`. Settings live in `auto_score_settings`.
 
+### Global kill switch
+
+Admin panel "Switch all off" (`PUT /auth/admin/auto-scores-global`, stored as a
+`__global__` row in `auto_score_settings`), or set `AUTO_SCORES_ENABLED=false` in the
+backend environment. Either stops resolving, submitting and showing every automatic
+leaderboard; nothing is deleted. Supported games: `docs/auto-scoreboards-supported-games.md`.
+
 ## Tests
 
 - `python -m pytest backend/tests/test_auto_scores.py` (set `DATABASE_URL=sqlite://`

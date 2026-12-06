@@ -40,9 +40,24 @@ export default function AutoScoreAdmin() {
     } catch (caught) { setError(caught.message); } finally { setBusyId(null); }
   }
 
+  async function toggleGlobal() {
+    const turnOff = !result.globally_disabled;
+    if (turnOff && !window.confirm('Switch OFF all automatic scoreboards? No scores will be recorded or shown until you switch them back on.')) return;
+    try {
+      await apiFetch('/auth/admin/auto-scores-global', { method: 'PUT', body: JSON.stringify({ disabled: turnOff }) });
+      await load();
+    } catch (caught) { setError(caught.message); }
+  }
+
   return (
     <div className="panel admin-auto-scores-panel">
       <h2>Automatic scoreboards</h2>
+      <p>
+        <strong>{result.globally_disabled ? 'All automatic scoreboards are OFF.' : 'Automatic scoreboards are on.'}</strong>{' '}
+        <button type="button" className={result.globally_disabled ? '' : 'danger'} onClick={toggleGlobal}>
+          {result.globally_disabled ? 'Switch all on' : 'Switch all off'}
+        </button>
+      </p>
       <p>
         Definitions imported from Stable-Retro (MIT licence, Copyright (c) 2017-2018 OpenAI).
         {result.attribution?.commit ? ` Source commit ${result.attribution.commit.slice(0, 8)}.` : ''}

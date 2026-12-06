@@ -1,4 +1,5 @@
 import logging
+import os
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -17,15 +18,28 @@ from app.schemas.auto_score import AutoScoreSettingUpdate, AutoScoreSubmit
 
 router = APIRouter(prefix="/scores/auto", tags=["auto-scores"])
 admin_router = APIRouter(prefix="/auth/admin/auto-scores", tags=["auto-scores-admin"])
+global_router = APIRouter(prefix="/auth/admin/auto-scores-global", tags=["auto-scores-admin"])
 logger = logging.getLogger(__name__)
 
 # A run shorter than this (about ten seconds at 60 fps) is not a real play-through.
 MIN_RUN_FRAMES = 600
 
 
+GLOBAL_SWITCH_ID = "__global__"
+
+
 def is_disabled(db: Session, definition_id: str) -> bool:
-    setting = db.get(AutoScoreSetting, definition_id)
-    return bool(setting and setting.disabled)
+    """True when this definition, or every automatic scoreboard, is switched off.
+
+    Global kill switch: the admin toggle (a row in auto_score_settings) or the
+    AUTO_SCORES_ENABLED=false environment variable. Nothing is deleted either way.
+    """
+    if os.getenv("AUTO_SCORES_ENABLED", "true").strip().lower() in ("0", "false", "no", "off"):
+        return True
+    rows = db.query(AutoScoreSetting).filter(
+        AutoScoreSetting.definition_id.in_([definition_id, GLOBAL_SWITCH_ID])
+    ).all()
+    return any(row.disabled for row in rows)
 
 
 def validate_submission(definition: dict, payload: AutoScoreSubmit) -> str | None:
@@ -129,6 +143,7 @@ def admin_list_definitions(
     _admin: User = Depends(require_admin),
 ):
     settings_by_id = {row.definition_id: row for row in db.query(AutoScoreSetting).all()}
+    globally_off = bool(settings_by_id.get(GLOBAL_SWITCH_ID) and settings_by_id[GLOBAL_SWITCH_ID].disabled)
     scored = {row[0] for row in db.query(AutoHighScore.definition_id).distinct().all()}
     needle = search.strip().lower()
     items = []
@@ -144,7 +159,26 @@ def admin_list_definitions(
             "disabled": is_off, "reason": setting.reason if setting else None,
             "has_scores": definition["id"] in scored,
         })
-    return {"total": len(items), "items": items[offset:offset + limit], "attribution": attribution()}
+    return {"total": len(items), "items": items[offset:offset + limit], "attribution": attribution(), "globally_disabled": globally_off}
+
+
+@global_router.put("")
+def admin_set_global_switch(
+    payload: AutoScoreSettingUpdate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    """Switch every automatic scoreboard off (or back on) at once."""
+    setting = db.get(AutoScoreSetting, GLOBAL_SWITCH_ID)
+    if not setting:
+        setting = AutoScoreSetting(definition_id=GLOBAL_SWITCH_ID)
+        db.add(setting)
+    setting.disabled = payload.disabled
+    setting.reason = (payload.reason or None) if payload.disabled else None
+    setting.updated_by = admin.id
+    db.commit()
+    logger.warning("All automatic scoreboards %s by admin %s", "disabled" if payload.disabled else "enabled", admin.id)
+    return {"globally_disabled": setting.disabled}
 
 
 @admin_router.patch("/{definition_id:path}")

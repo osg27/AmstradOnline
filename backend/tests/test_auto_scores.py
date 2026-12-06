@@ -206,3 +206,9 @@ class RouteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_global_switch_env(monkeypatch):
+    from app.api.routes.auto_scores import is_disabled
+    monkeypatch.setenv("AUTO_SCORES_ENABLED", "false")
+    assert is_disabled(None, "anything") is True

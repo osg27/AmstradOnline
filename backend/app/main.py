@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.admin import router as admin_router
 from app.api.routes.amiga_scores import router as amiga_scores_router
-from app.api.routes.auto_scores import admin_router as auto_scores_admin_router, router as auto_scores_router
+from app.api.routes.auto_scores import admin_router as auto_scores_admin_router, global_router as auto_scores_global_router, router as auto_scores_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.feedback import router as feedback_router
 from app.api.routes.link_games import router as link_games_router
@@ -45,6 +45,7 @@ app.include_router(auth_router)
 app.include_router(amiga_scores_router)
 app.include_router(auto_scores_router)
 app.include_router(auto_scores_admin_router)
+app.include_router(auto_scores_global_router)
 app.include_router(rooms_router)
 app.include_router(feedback_router)
 app.include_router(library_media_router)
