@@ -5,7 +5,7 @@ import { decodeVariable, evaluateGameOver } from './codec';
 //   waiting  Nothing counts yet. A run starts only when the score reads exactly 0
 //            while the game-over condition is false, so stale RAM from a previous
 //            game, a reset, or a half-played game never becomes "the current run".
-//   running  The score may only rise. Any decrease, an out-of-range value, a loaded
+//   running  The score may only rise (an improved score is also checkpointed every ~15s). Any decrease, an out-of-range value, a loaded
 //            save state, rewind, cheat, or reset ends the run without submitting.
 //   ended    The game-over condition held on consecutive samples. The final score is
 //            submitted once it has stopped changing, when the player continues or
@@ -13,6 +13,10 @@ import { decodeVariable, evaluateGameOver } from './codec';
 export const SAMPLE_INTERVAL_FRAMES = 6;
 const DONE_CONFIRMATIONS = 2;
 const STABLE_SAMPLES = 20; // ~2 seconds at 60 fps
+// A run still in progress is saved this often (about 15 seconds at 60 fps) when the score
+// has improved, so leaving the game before game over does not lose it.
+const CHECKPOINT_FRAMES = 900;
+const MIN_CHECKPOINT_FRAMES = 600;
 
 export class AutoScoreTracker {
   constructor({ definition, readBytes, submit, onChange, sampleInterval = SAMPLE_INTERVAL_FRAMES, stableSamples = STABLE_SAMPLES }) {
@@ -41,6 +45,7 @@ export class AutoScoreTracker {
     this.reason = reason;
     this.last = 0;
     this.runFrames = 0;
+    this.lastCheckpoint = 0;
     this.doneCount = 0;
     this.finalScore = 0;
     this.stable = 0;
@@ -87,6 +92,7 @@ export class AutoScoreTracker {
         this.last = 0;
         this.submitted = 0;
         this.runFrames = 0;
+        this.lastCheckpoint = 0;
         this.doneCount = 0;
         this.#emit();
       }
@@ -106,7 +112,13 @@ export class AutoScoreTracker {
         this.finalScore = this.last;
         this.stable = 0;
         this.#emit();
-      } else if (changed) this.#emit();
+      } else {
+        if (this.last > this.submitted && this.runFrames >= MIN_CHECKPOINT_FRAMES
+          && this.runFrames - this.lastCheckpoint >= CHECKPOINT_FRAMES) {
+          this.lastCheckpoint = this.runFrames;
+          this.#send(this.last);
+        } else if (changed) this.#emit();
+      }
       return;
     }
 

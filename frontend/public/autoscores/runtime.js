@@ -132,6 +132,8 @@
   var SAMPLE_INTERVAL_FRAMES = 6;
   var DONE_CONFIRMATIONS = 2;
   var STABLE_SAMPLES = 20;
+  var CHECKPOINT_FRAMES = 900;
+  var MIN_CHECKPOINT_FRAMES = 600;
   var AutoScoreTracker = class {
     constructor({ definition, readBytes, submit, onChange, sampleInterval = SAMPLE_INTERVAL_FRAMES, stableSamples = STABLE_SAMPLES }) {
       this.definition = definition;
@@ -157,6 +159,7 @@
       this.reason = reason;
       this.last = 0;
       this.runFrames = 0;
+      this.lastCheckpoint = 0;
       this.doneCount = 0;
       this.finalScore = 0;
       this.stable = 0;
@@ -197,6 +200,7 @@
           this.last = 0;
           this.submitted = 0;
           this.runFrames = 0;
+          this.lastCheckpoint = 0;
           this.doneCount = 0;
           this.#emit();
         }
@@ -215,7 +219,12 @@
           this.finalScore = this.last;
           this.stable = 0;
           this.#emit();
-        } else if (changed) this.#emit();
+        } else {
+          if (this.last > this.submitted && this.runFrames >= MIN_CHECKPOINT_FRAMES && this.runFrames - this.lastCheckpoint >= CHECKPOINT_FRAMES) {
+            this.lastCheckpoint = this.runFrames;
+            this.#send(this.last);
+          } else if (changed) this.#emit();
+        }
         return;
       }
       if (score < this.finalScore) {

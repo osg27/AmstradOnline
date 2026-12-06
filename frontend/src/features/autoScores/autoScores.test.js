@@ -169,6 +169,20 @@ function harness({ condition = 'any' } = {}) {
 }
 
 describe('run attribution', () => {
+  it('checkpoints an improved score during a long run so leaving early keeps it', () => {
+    const game = harness();
+    game.setScore(0); game.setLives(3); game.run(2);
+    game.setScore(1700); game.run(500);
+    expect(game.submissions).toEqual([]);
+    game.run(500);
+    expect(game.submissions).toHaveLength(1);
+    expect(game.submissions[0]).toMatchObject({ score: 1700, started_at_zero: true });
+    game.run(1000);
+    expect(game.submissions).toHaveLength(1);
+    game.setScore(2500); game.run(1000);
+    expect(game.submissions).toHaveLength(2);
+  });
+
   it('ignores stale memory until a game starts at score zero', () => {
     const game = harness();
     game.setScore(450000); game.setLives(3);
