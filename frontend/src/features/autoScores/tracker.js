@@ -5,7 +5,7 @@ import { decodeVariable, evaluateGameOver } from './codec';
 //   waiting  Nothing counts yet. A run starts only when the score reads exactly 0
 //            while the game-over condition is false, so stale RAM from a previous
 //            game, a reset, or a half-played game never becomes "the current run".
-//   running  The score may only rise (an improved score is also checkpointed every ~15s). Any decrease, an out-of-range value, a loaded
+//   running  The score may only rise (an improved score is also checkpointed every ~6s). Any decrease, an out-of-range value, a loaded
 //            save state, rewind, cheat, or reset ends the run without submitting.
 //   ended    The game-over condition held on consecutive samples. The final score is
 //            submitted once it has stopped changing, when the player continues or
@@ -13,9 +13,9 @@ import { decodeVariable, evaluateGameOver } from './codec';
 export const SAMPLE_INTERVAL_FRAMES = 6;
 const DONE_CONFIRMATIONS = 2;
 const STABLE_SAMPLES = 20; // ~2 seconds at 60 fps
-// A run still in progress is saved this often (about 15 seconds at 60 fps) when the score
+// A run still in progress is saved this often (about 6 seconds at 60 fps) when the score
 // has improved, so leaving the game before game over does not lose it.
-const CHECKPOINT_FRAMES = 900;
+const CHECKPOINT_FRAMES = 360;
 const MIN_CHECKPOINT_FRAMES = 600;
 
 export class AutoScoreTracker {

@@ -174,7 +174,7 @@ describe('run attribution', () => {
     game.setScore(0); game.setLives(3); game.run(2);
     game.setScore(1700); game.run(500);
     expect(game.submissions).toEqual([]);
-    game.run(500);
+    game.run(200);
     expect(game.submissions).toHaveLength(1);
     expect(game.submissions[0]).toMatchObject({ score: 1700, started_at_zero: true });
     game.run(1000);

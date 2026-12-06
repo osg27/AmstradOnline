@@ -132,7 +132,7 @@
   var SAMPLE_INTERVAL_FRAMES = 6;
   var DONE_CONFIRMATIONS = 2;
   var STABLE_SAMPLES = 20;
-  var CHECKPOINT_FRAMES = 900;
+  var CHECKPOINT_FRAMES = 360;
   var MIN_CHECKPOINT_FRAMES = 600;
   var AutoScoreTracker = class {
     constructor({ definition, readBytes, submit, onChange, sampleInterval = SAMPLE_INTERVAL_FRAMES, stableSamples = STABLE_SAMPLES }) {

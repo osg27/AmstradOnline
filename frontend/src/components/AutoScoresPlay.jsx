@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api/client';
 import { createAutoScoreBridge } from '../features/autoScores/bridge';
 
+const BOARD_REFRESH_MS = 5000;
+
 const STATE_TEXT = {
   disabled: 'Automatic scoreboards are only used in solo play.',
   identifying: 'Checking whether this game has an automatic scoreboard…',
@@ -81,6 +83,14 @@ export default function AutoScoresPlay({ system, frameRef, frameLoadCount, solo,
     recheckedTitle.current = gameTitle;
     frameRef.current?.contentWindow?.postMessage({ type: 'osg_autoscore_recheck' }, location.origin);
   }, [solo, gameTitle, status.state, frameRef]);
+
+  // Other players' scores appear on this board within a few seconds of them being saved.
+  const liveDefinitionId = solo && !['unsupported', 'disabled', 'identifying'].includes(status.state) ? status.definitionId : null;
+  useEffect(() => {
+    if (!liveDefinitionId) return undefined;
+    const timer = setInterval(() => { if (!document.hidden) loadBoard(liveDefinitionId); }, BOARD_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [liveDefinitionId, loadBoard]);
 
   const supported = !['unsupported', 'disabled', 'identifying'].includes(status.state);
   return (
