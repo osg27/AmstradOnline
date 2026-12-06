@@ -318,7 +318,7 @@ describe('imported definitions', () => {
         if (variable.kind === 'i') top[variable.endian === '<' ? variable.size - 1 : 0] = 0x7f;
         return decodeVariable(top, { ...variable, kind: variable.kind === 'i' ? 'i' : 'u' });
       })();
-      expect(maxDecoded).toBe(definition.max_score);
+      expect(maxDecoded).toBe(definition.max_score / (definition.multiplier || 1));
     }
     // Every encoding family found in the dataset is exercised above.
     for (const kind of ['>d', '>n', '<n', '|u', '|i', '>u', '<u']) expect(kinds.has(kind), kind).toBe(true);

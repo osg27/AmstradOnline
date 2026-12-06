@@ -3091,7 +3091,7 @@
     "kind": "d",
     "size": 3
    },
-   "max_score": 999999,
+   "max_score": 99999900,
    "gameover": {
     "condition": "any",
     "checks": [
@@ -3108,7 +3108,8 @@
      }
     ]
    },
-   "tier": "stable"
+   "tier": "stable",
+   "multiplier": 100
   },
   {
    "id": "megadrive:AmericanGladiators",

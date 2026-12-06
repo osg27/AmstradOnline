@@ -76,7 +76,8 @@ export class AutoScoreTracker {
 
   sample() {
     const { definition } = this;
-    const score = this.#readValue(definition.score);
+    const rawScore = this.#readValue(definition.score);
+    const score = rawScore === null ? null : rawScore * (definition.multiplier || 1);
     const done = evaluateGameOver(definition.gameover, (variable) => this.#readValue(variable));
     if (score === null || done === null) return;
     if (this.state === 'waiting') {

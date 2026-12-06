@@ -43,6 +43,10 @@ SHA1_RE = re.compile(r"^[0-9a-f]{40}$")
 MAX_DIGITS = 15  # keeps every value exactly representable as a JS number
 
 
+# Games whose memory holds the score in hundreds (the screen appends "00"), verified by hand.
+SCORE_MULTIPLIERS = {"megadrive:AlteredBeast": 100}
+
+
 def parse_type(text):
     """Return a normalised variable type or raise ValueError with a reason."""
     match = TYPE_RE.match(text or "")
@@ -224,6 +228,10 @@ def main():
                 for item in definition["sha1"]:
                     seen_hashes[item] = definition["id"]
                 definition["tier"] = tier
+                factor = SCORE_MULTIPLIERS.get(definition["id"])
+                if factor:
+                    definition["multiplier"] = factor
+                    definition["max_score"] *= factor
                 definitions.append(definition)
                 counts[system_id]["imported"] += 1
             else:

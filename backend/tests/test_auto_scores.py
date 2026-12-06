@@ -83,7 +83,7 @@ class ImportedDefinitionTests(unittest.TestCase):
             variable = definition["score"]
             digits = {"d": variable["size"] * 2, "n": variable["size"]}.get(variable["kind"])
             if digits:
-                self.assertEqual(10 ** digits - 1, definition["max_score"])
+                self.assertEqual(10 ** digits - 1, definition["max_score"] // definition.get("multiplier", 1))
             self.assertLessEqual(definition["max_score"], 2 ** 53 - 1)
 
     def test_import_report_accounts_for_every_definition(self):
