@@ -1235,7 +1235,7 @@ export default function RoomPage() {
   }, [atari8Config]);
 
   const emulatorSrc = isPuaeAmiga
-    ? `/amiga-aga/launcher.html?model=${isAmigaAga ? 'A1200' : 'A500'}&v=2026-12-07-diag-3`
+    ? `/amiga-aga/launcher.html?model=${isAmigaAga ? 'A1200' : 'A500'}&v=2026-11-10-cd32-3`
     : isAmigaLink
     ? '/amiga/launcher.html?v=2026-12-01-background-1'
     : isAtariStLink
@@ -2137,7 +2137,7 @@ export default function RoomPage() {
     startMirrorLoop(emulatorCanvas);
   }, [emulatorSrc, isAtariSt, isSoloMode]);
 
-  const reloadAmigaAgaFrame = useCallback(async (storageKeyOverride, modelOverride) => {
+  const reloadAmigaAgaFrame = useCallback(async (storageKeyOverride) => {
     const frame = emulatorFrameRef.current;
     if (!frame || !isPuaeAmiga) return null;
 
@@ -2146,12 +2146,7 @@ export default function RoomPage() {
     await new Promise((resolve) => {
       frame.addEventListener('load', resolve, { once: true });
       const separator = emulatorSrc.includes('?') ? '&' : '?';
-      // A WHDLoad/AGA game in a plain Amiga room still needs the A1200 profile
-      // from the first frame, not an A500 that is patched later by message.
-      const frameSrc = modelOverride
-        ? emulatorSrc.replace(/([?&])model=[^&]*/, `$1model=${encodeURIComponent(modelOverride)}`)
-        : emulatorSrc;
-      frame.src = `${frameSrc}${separator}runtime=${Date.now()}`;
+      frame.src = `${emulatorSrc}${separator}runtime=${Date.now()}`;
     });
 
     const frameKickstartKey = storageKeyOverride ?? kickstartStorageKey;
@@ -7011,14 +7006,10 @@ export default function RoomPage() {
         await reloadC64Frame({ start: true });
       }
       let reloadedAmigaFrame = null;
-      // The first game in a plain Amiga room lands in an A500 frame, so reload
-      // whenever the game needs a different model than the frame was built for.
-      const frameModel = isAmigaAga ? 'A1200' : 'A500';
-      if (isPuaeAmiga && (loadedDiskName || (amigaModel && amigaModel !== frameModel))) {
+      if (isPuaeAmiga && loadedDiskName) {
         setStatus('Preparing a clean Amiga PUAE runtime');
         reloadedAmigaFrame = await reloadAmigaAgaFrame(
           amigaModel === 'CD32' ? AMIGA_CD32_KICKSTART_KEY : amigaModel === 'A1200' ? AMIGA_AGA_KICKSTART_KEY : AMIGA_KICKSTART_KEY,
-          amigaModel,
         );
       }
       if (isPcEngine && loadedDiskName) {

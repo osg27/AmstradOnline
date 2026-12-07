@@ -455,24 +455,8 @@
           simulateRuntimeInput = runtimeModule.cwrap("simulate_input", null, ["number", "number", "number"]);
           setKeyboardEnabled = runtimeModule.cwrap("ejs_set_keyboard_enabled", null, ["number"]);
           setKeyboardEnabled(1);
-          logAmigaDiagnostics("before-start");
           runtimeModule.callMain([pendingContentPath]);
           runtimeModule.resumeMainLoop?.();
-          window.setTimeout(() => logAmigaDiagnostics("after-start"), 4000);
-          window.setTimeout(() => console.log("[AmigaDiag] fs-search", JSON.stringify(findWhdLoadDirs())), 6000);
-          window.setTimeout(() => {
-            const base = "/home/web_user/retroarch/userdata/saves/PUAE/WHDLoad";
-            const out = {};
-            ["S/WHDLoad-Startup", "S/startup-sequence", "S/WHDLoad-Cleanup", "S/WHDLoad.prefs"].forEach((name) => {
-              try {
-                out[name] = new TextDecoder().decode(runtimeModule.FS.readFile(`${base}/${name}`)).slice(0, 1800);
-              } catch (error) {
-                out[name] = `unreadable: ${error.message || error}`;
-              }
-            });
-            try { out.saveRoot = runtimeModule.FS.readdir(`${base}/..`).join(","); } catch { /* ignore */ }
-            console.log("[AmigaDiag] scripts", JSON.stringify(out));
-          }, 7000);
           gameElement.focus();
           statusElement.style.display = "none";
           window.parent.postMessage({
@@ -486,63 +470,6 @@
           console.error(error);
           setStatus(`PUAE failed to start: ${error.message}`);
         }
-      }
-
-      function logAmigaDiagnostics(stage) {
-        try {
-          const rom = pendingKickstart?.bytes;
-          const romInfo = rom?.length
-            ? { name: pendingKickstart.fileName, size: rom.length, version: `${(rom[12] << 8) | rom[13]}.${(rom[14] << 8) | rom[15]}` }
-            : null;
-          const list = (dir) => {
-            try {
-              return runtimeModule.FS.readdir(dir)
-                .filter((name) => name !== "." && name !== "..")
-                .map((name) => {
-                  try { return `${name} (${runtimeModule.FS.stat(`${dir}/${name}`).size})`; } catch { return name; }
-                });
-            } catch {
-              return "missing";
-            }
-          };
-          console.log("[AmigaDiag]", stage, JSON.stringify({
-            model: activeProfile.model,
-            expectedRom: activeProfile.kickstart,
-            rom: romInfo,
-            support: pendingSupportKickstarts.map((entry) => `${entry.fileName} (${entry.bytes.length})`),
-            whdloadFiles: pendingWhdLoadFiles.length,
-            content: pendingContentPath,
-            systemDir: list(PUAE_SYSTEM_DIRS[0]),
-            whdKickstarts: list(`${PUAE_SYSTEM_DIRS[0]}/WHDLoad/Devs/Kickstarts`),
-          }));
-        } catch (error) {
-          console.log("[AmigaDiag] failed", error);
-        }
-      }
-
-      function findWhdLoadDirs() {
-        const FS = runtimeModule.FS;
-        const hits = [];
-        let visited = 0;
-        const walk = (dir, depth) => {
-          if (depth > 8 || visited > 4000) return;
-          let names = [];
-          try { names = FS.readdir(dir).filter((name) => name !== "." && name !== ".."); } catch { return; }
-          names.forEach((name) => {
-            const path = `${dir === "/" ? "" : dir}/${name}`;
-            if (["/dev", "/proc", "/whdload-content", "/disks"].includes(path)) return;
-            visited += 1;
-            let stat;
-            try { stat = FS.stat(path); } catch { return; }
-            const isDir = FS.isDir(stat.mode);
-            if (/kickstarts|whdload|\.rtb$|^kick/i.test(name)) {
-              hits.push(isDir ? `${path}/ -> [${(() => { try { return FS.readdir(path).filter((n) => n !== "." && n !== "..").slice(0, 12).join(", "); } catch { return "?"; } })()}]` : `${path} (${stat.size})`);
-            }
-            if (isDir) walk(path, depth + 1);
-          });
-        };
-        walk("/", 0);
-        return hits.slice(0, 60);
       }
 
       window.getAmigaAgaAudioStream = () => audioCaptureStream;
