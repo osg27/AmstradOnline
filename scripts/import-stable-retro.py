@@ -45,6 +45,8 @@ MAX_DIGITS = 15  # keeps every value exactly representable as a JS number
 
 # Games whose memory holds the score in hundreds (the screen appends "00"), verified by hand.
 SCORE_MULTIPLIERS = {"megadrive:AlteredBeast": 100}
+# Other names a game is known by (regional titles); matched as a prefix of the library or file name.
+TITLE_ALIASES = {"megadrive:StreetsOfRage2": ["Bare Knuckle II"]}
 
 
 def parse_type(text):
@@ -228,6 +230,8 @@ def main():
                 for item in definition["sha1"]:
                     seen_hashes[item] = definition["id"]
                 definition["tier"] = tier
+                if definition["id"] in TITLE_ALIASES:
+                    definition["aliases"] = TITLE_ALIASES[definition["id"]]
                 factor = SCORE_MULTIPLIERS.get(definition["id"])
                 if factor:
                     definition["multiplier"] = factor

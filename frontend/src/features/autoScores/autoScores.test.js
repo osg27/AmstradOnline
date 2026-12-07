@@ -338,3 +338,13 @@ describe('imported definitions', () => {
     for (const kind of ['>d', '>n', '<n', '|u', '|i', '>u', '<u']) expect(kinds.has(kind), kind).toBe(true);
   });
 });
+
+describe('regional title aliases', () => {
+  it('treats Bare Knuckle II as Streets Of Rage 2 on Mega Drive only', async () => {
+    const { likelyHasAutoScoreboard, sameScoreboardGame } = await import('./libraryMatch');
+    expect(likelyHasAutoScoreboard('megadrive', 'Bare Knuckle II - Shitou Heno Requiem ~ Streets of Rage II')).toBe(true);
+    expect(likelyHasAutoScoreboard('megadrive', 'Bare Knuckle II (Japan)')).toBe(true);
+    expect(sameScoreboardGame('megadrive', 'Bare Knuckle II (Japan)', 'Streets Of Rage 2')).toBe(true);
+    expect(likelyHasAutoScoreboard('mastersystem', 'Bare Knuckle II (Japan)')).toBe(false);
+  });
+});

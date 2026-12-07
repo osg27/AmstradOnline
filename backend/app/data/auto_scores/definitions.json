@@ -9263,7 +9263,10 @@
      }
     ]
    },
-   "tier": "stable"
+   "tier": "stable",
+   "aliases": [
+    "Bare Knuckle II"
+   ]
   },
   {
    "id": "megadrive:StreetsOfRage3",

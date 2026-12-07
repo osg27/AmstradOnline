@@ -33,12 +33,15 @@ def _load():
     except (OSError, ValueError):
         return {}, {}, {}
     by_id, by_sha1, by_title = {}, {}, {}
+    aliases = []
     for definition in document.get("definitions", []):
         by_id[definition["id"]] = definition
         by_title.setdefault((definition["system"], title_key(definition["title"])), definition)
+        for alias in definition.get("aliases", []):
+            aliases.append((definition["system"], title_key(alias), definition))
         for sha1 in definition["sha1"]:
             by_sha1[(definition["system"], sha1)] = definition
-    return by_id, by_sha1, document.get("source", {}), by_title
+    return by_id, by_sha1, document.get("source", {}), by_title, aliases
 
 
 def get_definition(definition_id):
@@ -74,7 +77,14 @@ def rom_sha1_candidates(system, data):
 def find_by_title(system, title):
     """Fallback for other versions of a game whose ROM hash is not in the definitions."""
     key = title_key(title)
-    return _load()[3].get((system, key)) if key else None
+    if not key:
+        return None
+    exact = _load()[3].get((system, key))
+    if exact:
+        return exact
+    # Regional names ("Bare Knuckle II - ...") match as a prefix of the file name.
+    return next((definition for alias_system, alias_key, definition in _load()[4]
+                 if alias_system == system and alias_key and key.startswith(alias_key)), None)
 
 
 def list_definitions(system=None):

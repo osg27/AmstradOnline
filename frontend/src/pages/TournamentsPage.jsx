@@ -6,7 +6,7 @@ import RecentArcadeScores from '../features/home/RecentArcadeScores';
 import SupporterLockModal from '../components/SupporterLockModal';
 import useEntitlement from '../hooks/useEntitlement';
 import { apiFetch } from '../api/client';
-import { titleKey } from '../features/autoScores/libraryMatch';
+import { sameScoreboardGame } from '../features/autoScores/libraryMatch';
 import { getLocalLibraryGames, readLocalLibraryFile } from '../localLibraryDb';
 import { prepareTournamentMameFile } from '../vipMameCache';
 import '../features/home/home.css';
@@ -119,9 +119,8 @@ export default function TournamentsPage() {
         ['nes', 'snes', 'megadrive', 'mastersystem'].includes(game.system) && CONSOLE_ROM_PATTERN.test(game.fileName || game.path || '')
       ));
       const consoleOptions = available.filter((game) => game.console_system).flatMap((game) => {
-        const key = titleKey(game.display_name);
         return localConsoleGames
-          .filter((local) => local.system === game.console_system && titleKey(local.title || local.fileName || local.path) === key)
+          .filter((local) => local.system === game.console_system && sameScoreboardGame(game.console_system, local.title || local.fileName || local.path, game.display_name))
           .map((local) => ({ ...game, libraryFile: local, option_id: `${game.rom_name}|${local.id || local.fileName || local.path}` }));
       });
       const tournamentGames = [

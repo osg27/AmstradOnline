@@ -266,3 +266,10 @@ def test_title_fallback_for_other_versions():
     assert title_key("Gradius III (USA).sfc") == title_key("Gradius III")
     assert find_by_title("snes", "Gradius III (Japan) (Rev 1).sfc")["id"].startswith("snes:")
     assert find_by_title("snes", "No Such Game (USA)") is None
+
+
+def test_regional_alias_matches_by_prefix():
+    from app.highscores.auto.registry import find_by_title
+    for name in ("Bare Knuckle II", "Bare Knuckle II - Shitou Heno Requiem (Japan).md"):
+        assert find_by_title("megadrive", name)["id"] == "megadrive:StreetsOfRage2"
+    assert find_by_title("mastersystem", "Bare Knuckle II") is None
