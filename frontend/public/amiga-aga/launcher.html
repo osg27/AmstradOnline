@@ -459,6 +459,7 @@
           runtimeModule.callMain([pendingContentPath]);
           runtimeModule.resumeMainLoop?.();
           window.setTimeout(() => logAmigaDiagnostics("after-start"), 4000);
+          window.setTimeout(() => console.log("[AmigaDiag] fs-search", JSON.stringify(findWhdLoadDirs())), 6000);
           gameElement.focus();
           statusElement.style.display = "none";
           window.parent.postMessage({
@@ -504,6 +505,31 @@
         } catch (error) {
           console.log("[AmigaDiag] failed", error);
         }
+      }
+
+      function findWhdLoadDirs() {
+        const FS = runtimeModule.FS;
+        const hits = [];
+        let visited = 0;
+        const walk = (dir, depth) => {
+          if (depth > 8 || visited > 4000) return;
+          let names = [];
+          try { names = FS.readdir(dir).filter((name) => name !== "." && name !== ".."); } catch { return; }
+          names.forEach((name) => {
+            const path = `${dir === "/" ? "" : dir}/${name}`;
+            if (["/dev", "/proc", "/whdload-content", "/disks"].includes(path)) return;
+            visited += 1;
+            let stat;
+            try { stat = FS.stat(path); } catch { return; }
+            const isDir = FS.isDir(stat.mode);
+            if (/kickstarts|whdload|\.rtb$|^kick/i.test(name)) {
+              hits.push(isDir ? `${path}/ -> [${(() => { try { return FS.readdir(path).filter((n) => n !== "." && n !== "..").slice(0, 12).join(", "); } catch { return "?"; } })()}]` : `${path} (${stat.size})`);
+            }
+            if (isDir) walk(path, depth + 1);
+          });
+        };
+        walk("/", 0);
+        return hits.slice(0, 60);
       }
 
       window.getAmigaAgaAudioStream = () => audioCaptureStream;

@@ -1235,7 +1235,7 @@ export default function RoomPage() {
   }, [atari8Config]);
 
   const emulatorSrc = isPuaeAmiga
-    ? `/amiga-aga/launcher.html?model=${isAmigaAga ? 'A1200' : 'A500'}&v=2026-12-07-diag-1`
+    ? `/amiga-aga/launcher.html?model=${isAmigaAga ? 'A1200' : 'A500'}&v=2026-12-07-diag-2`
     : isAmigaLink
     ? '/amiga/launcher.html?v=2026-12-01-background-1'
     : isAtariStLink
