@@ -460,6 +460,19 @@
           runtimeModule.resumeMainLoop?.();
           window.setTimeout(() => logAmigaDiagnostics("after-start"), 4000);
           window.setTimeout(() => console.log("[AmigaDiag] fs-search", JSON.stringify(findWhdLoadDirs())), 6000);
+          window.setTimeout(() => {
+            const base = "/home/web_user/retroarch/userdata/saves/PUAE/WHDLoad";
+            const out = {};
+            ["S/WHDLoad-Startup", "S/startup-sequence", "S/WHDLoad-Cleanup", "S/WHDLoad.prefs"].forEach((name) => {
+              try {
+                out[name] = new TextDecoder().decode(runtimeModule.FS.readFile(`${base}/${name}`)).slice(0, 1800);
+              } catch (error) {
+                out[name] = `unreadable: ${error.message || error}`;
+              }
+            });
+            try { out.saveRoot = runtimeModule.FS.readdir(`${base}/..`).join(","); } catch { /* ignore */ }
+            console.log("[AmigaDiag] scripts", JSON.stringify(out));
+          }, 7000);
           gameElement.focus();
           statusElement.style.display = "none";
           window.parent.postMessage({
