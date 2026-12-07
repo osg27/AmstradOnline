@@ -7011,7 +7011,10 @@ export default function RoomPage() {
         await reloadC64Frame({ start: true });
       }
       let reloadedAmigaFrame = null;
-      if (isPuaeAmiga && loadedDiskName) {
+      // The first game in a plain Amiga room lands in an A500 frame, so reload
+      // whenever the game needs a different model than the frame was built for.
+      const frameModel = isAmigaAga ? 'A1200' : 'A500';
+      if (isPuaeAmiga && (loadedDiskName || (amigaModel && amigaModel !== frameModel))) {
         setStatus('Preparing a clean Amiga PUAE runtime');
         reloadedAmigaFrame = await reloadAmigaAgaFrame(
           amigaModel === 'CD32' ? AMIGA_CD32_KICKSTART_KEY : amigaModel === 'A1200' ? AMIGA_AGA_KICKSTART_KEY : AMIGA_KICKSTART_KEY,
