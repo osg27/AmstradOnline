@@ -6,6 +6,7 @@ import {
   isKeyboardSystem,
   prettifyFileName,
   sideLayoutFor,
+  arcadeButtonCount,
   touchProfileFor,
   withIndefiniteArticle,
 } from './roomUiConfig';
@@ -100,5 +101,23 @@ describe('sideLayoutFor', () => {
   });
   it('is unavailable when there is no content', () => {
     expect(sideLayoutFor({ ...base, hasScores: false, hasAchievements: false }).available).toBe(false);
+  });
+});
+
+describe('arcade touch profile', () => {
+  it('sizes the button cluster to the game', () => {
+    expect(arcadeButtonCount('dkong.zip')).toBe(1);
+    expect(arcadeButtonCount('C:\\roms\\Pacman.ZIP')).toBe(0);
+    expect(arcadeButtonCount('sf2.zip')).toBe(6);
+    expect(arcadeButtonCount('not-a-real-romset.zip')).toBeNull();
+    expect(touchProfileFor('arcade', { romFileName: 'dkong.zip' }).face.map((button) => button.mask)).toEqual([16]);
+    expect(touchProfileFor('arcade', { romFileName: 'sf2.zip' }).face).toHaveLength(6);
+    expect(touchProfileFor('arcade', { romFileName: 'pacman.zip' }).face).toHaveLength(0);
+    expect(touchProfileFor('arcade', { romFileName: 'dkong.zip' }).keys.map((key) => key.mask)).toEqual([4096, 64]);
+  });
+
+  it('keeps the generic three-button layout when the game is unknown', () => {
+    expect(touchProfileFor('arcade').face).toHaveLength(3);
+    expect(touchProfileFor('arcade', { romFileName: 'mystery.zip' }).face).toHaveLength(3);
   });
 });

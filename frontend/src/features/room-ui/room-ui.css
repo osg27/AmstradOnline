@@ -675,11 +675,11 @@
   border: 1px solid rgba(255, 255, 255, 0.5);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
 }
-.osg-face { justify-self: end; position: relative; width: 150px; height: 132px; }
+.osg-face { justify-self: end; position: relative; width: 150px; height: 132px; --b: 54px; }
 .osg-face span {
   position: absolute;
-  width: 58px;
-  height: 58px;
+  width: var(--b);
+  height: var(--b);
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -696,16 +696,30 @@
 .osg-face span.y { background: rgba(255, 200, 46, 0.9); color: var(--osg-coin-ink); }
 .osg-face span.bl { background: rgba(47, 134, 224, 0.85); }
 .osg-face span.g { background: rgba(63, 220, 138, 0.8); color: #062014; }
-.osg-face .f1 { right: 0; top: 18px; }
-.osg-face .f2 { right: 64px; top: 52px; }
-.osg-face .f3 { right: 46px; top: -14px; }
-.osg-face.two .f1 { right: 4px; top: 10px; }
-.osg-face.two .f2 { right: 74px; top: 52px; }
-.osg-face.one .f1 { width: 74px; height: 74px; right: 24px; top: 28px; }
-.osg-face.four .f1 { right: 0; top: 37px; }
-.osg-face.four .f2 { right: 46px; top: 76px; }
-.osg-face.four .f3 { right: 46px; top: -2px; }
-.osg-face.four .f4 { right: 92px; top: 37px; }
+/* Button clusters are laid out in the 150x132 box so no two buttons ever touch. */
+.osg-face.one { --b: 76px; }
+.osg-face.one .f1 { right: 38px; top: 28px; }
+.osg-face.two .f1 { right: 0; top: 24px; }
+.osg-face.two .f2 { right: 70px; top: 54px; }
+.osg-face.three .f1 { right: 0; top: 30px; }
+.osg-face.three .f2 { right: 58px; top: 62px; }
+.osg-face.three .f3 { right: 58px; top: 0; }
+.osg-face.four,
+.osg-face.five,
+.osg-face.six { --b: 50px; }
+.osg-face.four .f1 { right: 0; top: 41px; }
+.osg-face.four .f2 { right: 50px; top: 82px; }
+.osg-face.four .f3 { right: 50px; top: 0; }
+.osg-face.four .f4 { right: 100px; top: 41px; }
+/* Five and six buttons: two rows of three (1-3 on the lower row, 4-6 above). */
+.osg-face.five,
+.osg-face.six { --b: 46px; }
+.osg-face.five .f1, .osg-face.six .f1 { right: 0; top: 78px; }
+.osg-face.five .f2, .osg-face.six .f2 { right: 52px; top: 78px; }
+.osg-face.five .f3, .osg-face.six .f3 { right: 104px; top: 78px; }
+.osg-face.five .f4, .osg-face.six .f4 { right: 0; top: 20px; }
+.osg-face.five .f5, .osg-face.six .f5 { right: 52px; top: 20px; }
+.osg-face.six .f6 { right: 104px; top: 20px; }
 .osg-sys-keys { grid-column: 1 / -1; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .osg-sys-keys span {
   padding: 8px 14px;

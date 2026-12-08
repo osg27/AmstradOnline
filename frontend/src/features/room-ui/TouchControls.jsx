@@ -146,7 +146,7 @@ export default function TouchControls({ profile, onMaskChange, onFirstTouch, pad
     );
   }
 
-  const faceClass = profile.face.length === 1 ? 'one' : profile.face.length === 2 ? 'two' : profile.face.length === 4 ? 'four' : '';
+  const faceClass = ['', 'one', 'two', 'three', 'four', 'five', 'six'][profile.face.length] || 'six';
 
   return (
     <div className="osg-touch" aria-hidden="true">
@@ -162,7 +162,7 @@ export default function TouchControls({ profile, onMaskChange, onFirstTouch, pad
       >
         <div ref={baseRef} className="osg-stick-base"><div ref={knobRef} className="osg-stick-knob" /></div>
       </div>
-      <div className={`osg-face ${faceClass}`}>
+      {profile.face.length ? <div className={`osg-face ${faceClass}`}>
         {profile.face.map((button, index) => (
           <span
             key={button.label}
@@ -176,7 +176,7 @@ export default function TouchControls({ profile, onMaskChange, onFirstTouch, pad
             {button.label}
           </span>
         ))}
-      </div>
+      </div> : <div />}
       {profile.keys.length ? (
         <div className="osg-sys-keys">
           {profile.keys.map((key) => (

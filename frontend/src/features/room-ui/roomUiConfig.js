@@ -1,4 +1,5 @@
 // Pure helpers for the in-game room UI. No React, no emulator logic.
+import mameButtonCounts from '../../data/mameButtonCounts.json';
 
 // Micros where Esc is a real key the game may need. A tap goes to the
 // emulator; only a long press opens the menu.
@@ -123,8 +124,37 @@ const TOUCH_PROFILES = {
   spectrum: { face: [FACE('FIRE', 16, 'p')], keys: [] },
 };
 
-/** Touch layout for a system, or null when touch play is not safe (show a fallback card). */
-export function touchProfileFor(system) {
+// Arcade games differ: Donkey Kong has one button, Street Fighter II has six. The count comes from
+// the mame2003-plus metadata (generated into mameButtonCounts.json: { "<buttons>": [romsets] }).
+const ARCADE_BUTTON_COUNTS = new Map(
+  Object.entries(mameButtonCounts).flatMap(([count, roms]) => roms.map((rom) => [rom, Number(count)])),
+);
+const ARCADE_FACE_MASKS = [16, 32, 128, 256, 512, 1024];
+const ARCADE_FACE_TONES = ['p', 'y', 'bl', 'g', 'p', 'y'];
+
+/** Number of fire buttons a MAME game uses, from its ROM file name, or null when unknown. */
+export function arcadeButtonCount(fileName) {
+  const romName = String(fileName || '').split(/[\\/]/).pop().replace(/\.[a-z0-9]{1,4}$/i, '').toLowerCase();
+  return ARCADE_BUTTON_COUNTS.has(romName) ? ARCADE_BUTTON_COUNTS.get(romName) : null;
+}
+
+function arcadeTouchProfile(buttonCount) {
+  const count = Math.max(0, Math.min(buttonCount, ARCADE_FACE_MASKS.length));
+  return {
+    face: Array.from({ length: count }, (_, index) => FACE(String(index + 1), ARCADE_FACE_MASKS[index], ARCADE_FACE_TONES[index])),
+    keys: [KEY('COIN', 4096), KEY('START', 64)],
+  };
+}
+
+/**
+ * Touch layout for a system, or null when touch play is not safe (show a fallback card).
+ * Arcade rooms size the button cluster to the loaded game when its ROM name is known.
+ */
+export function touchProfileFor(system, { romFileName } = {}) {
+  if (system === 'arcade') {
+    const buttons = arcadeButtonCount(romFileName);
+    if (buttons !== null) return arcadeTouchProfile(buttons);
+  }
   return TOUCH_PROFILES[system] || null;
 }
 

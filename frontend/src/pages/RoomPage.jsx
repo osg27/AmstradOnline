@@ -7976,7 +7976,7 @@ export default function RoomPage() {
   const showPlayersCategory = !isSoloMode || !supportsMameScoreboard;
   const showStartHere = Boolean(isHost && canControlLocalEmulator && (!loadedDiskName || (isPuaeAmiga && !kickstartRomName && amigaRomSource !== AMIGA_ROM_SOURCE.AROS)));
   const menuAutoPauses = isSoloMode && canControlLocalEmulator;
-  const touchProfile = touchProfileFor(roomSystem);
+  const touchProfile = touchProfileFor(roomSystem, { romFileName: loadedDiskName });
   const fullscreenActive = browserFullscreen || isScreenFullscreen;
   const startSessionLabel = isPuaeAmiga && !loadedDiskName
     ? 'Load Amiga file to start'
