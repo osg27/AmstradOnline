@@ -17,7 +17,6 @@ from app.api.routes.rooms import router as rooms_router
 from app.api.routes.scores import router as scores_router
 from app.api.routes.social import router as social_router
 from app.api.routes.tournaments import router as tournaments_router
-from app.api.routes.tournament_series import router as tournament_series_router
 from app.core.config import settings
 from app.core.database import Base, engine
 from app.core.migrations import ensure_runtime_columns
@@ -62,9 +61,6 @@ app.include_router(retroachievements_mame_preview_router)
 app.include_router(admin_router)
 app.include_router(scores_router)
 app.include_router(social_router)
-# Series routes first so /tournaments/series/... is not captured by /tournaments/{code}.
-app.include_router(tournament_series_router)
-app.include_router(tournament_series_router, prefix="/auth")
 app.include_router(tournaments_router)
 app.include_router(tournaments_router, prefix="/auth")
 app.include_router(signaling_router)

@@ -18,9 +18,7 @@ from app.core.entitlements import require_entitlement
 from app.highscores.auto.registry import (
     SUPPORTED_SYSTEMS, get_definition, list_definitions, rom_sha1_candidates, title_key,
 )
-from app.models.tournament import (
-    Tournament, TournamentEntry, TournamentNotification, TournamentScore, TournamentSeries, TournamentSeriesEntry,
-)
+from app.models.tournament import Tournament, TournamentEntry, TournamentNotification, TournamentScore
 from app.models.user import User
 from app.schemas.tournament import TournamentScoreSubmit
 from app.services.mame_high_scores import (
@@ -110,8 +108,6 @@ def serialize_tournament(tournament: Tournament, db: Session, user_id: int) -> d
         "joined": joined,
         "entry_count": entry_count,
         "is_public": bool(tournament.is_public),
-        "series_id": tournament.series_id,
-        "round_order": tournament.round_order,
     }
 
 
@@ -174,62 +170,7 @@ def tournament_games(_user: User = Depends(get_current_user), db: Session = Depe
     return tournament_ready_games() + console_ready_games()
 
 
-MAX_SERIES_ROUNDS = 5
-
-
-def load_series_for_new_round(series_code: str | None, user: User, db: Session) -> TournamentSeries | None:
-    """Return the series a new tournament should join as a round, or None for a normal tournament."""
-    if not series_code or not series_code.strip():
-        return None
-    series = db.query(TournamentSeries).filter(TournamentSeries.code == series_code.strip().upper()).first()
-    if not series:
-        raise HTTPException(status_code=404, detail="Series not found")
-    if not (is_admin_user(user) or series.creator_user_id == user.id):
-        raise HTTPException(status_code=403, detail="Only the series creator or an admin can add games")
-    if utc_now() >= aware(series.ends_at):
-        raise HTTPException(status_code=409, detail="This series has finished")
-    rounds = db.query(Tournament).filter(Tournament.series_id == series.id).count()
-    if rounds >= MAX_SERIES_ROUNDS:
-        raise HTTPException(status_code=409, detail=f"A series holds at most {MAX_SERIES_ROUNDS} games")
-    return series
-
-
-def round_window(series: TournamentSeries | None, duration_hours: int, is_public: bool):
-    """(starts_at, ends_at, is_public) for a new tournament; series rounds share the series window."""
-    if series:
-        return max(utc_now(), aware(series.starts_at)), aware(series.ends_at), bool(series.is_public)
-    starts_at = utc_now()
-    return starts_at, starts_at + timedelta(hours=duration_hours), is_public
-
-
-def series_round_fields(series: TournamentSeries | None, db: Session) -> dict:
-    if not series:
-        return {}
-    next_order = (db.query(Tournament).filter(Tournament.series_id == series.id).count()) + 1
-    return {"series_id": series.id, "round_order": next_order}
-
-
-def enrol_new_tournament(db: Session, tournament: Tournament, series: TournamentSeries | None, user: User) -> None:
-    """Add the creator (and, for a series round, every series member) as entrants."""
-    user_ids = {user.id}
-    if series:
-        user_ids.update(
-            member for (member,) in db.query(TournamentSeriesEntry.user_id).filter(
-                TournamentSeriesEntry.series_id == series.id,
-            ).all()
-        )
-    for user_id in user_ids:
-        db.add(TournamentEntry(tournament_id=tournament.id, user_id=user_id))
-
-
-def delete_tournament_rows(db: Session, tournament: Tournament) -> None:
-    """Delete a tournament and its dependants. Caller commits and removes the ROM file."""
-    for model in (TournamentNotification, TournamentScore, TournamentEntry):
-        db.query(model).filter(model.tournament_id == tournament.id).delete(synchronize_session=False)
-    db.delete(tournament)
-
-
-def create_console_tournament(name, definition, duration_hours, is_public, rom_file, user, db, series=None):
+def create_console_tournament(name, definition, duration_hours, is_public, rom_file, user, db):
     uploaded_name = Path(rom_file.filename or "").name
     if not uploaded_name.lower().endswith(CONSOLE_ROM_EXTENSIONS):
         raise HTTPException(status_code=400, detail="Upload the unzipped ROM file for this game")
@@ -241,7 +182,7 @@ def create_console_tournament(name, definition, duration_hours, is_public, rom_f
     hashes = rom_sha1_candidates(definition["system"], data)
     if not any(item in definition["sha1"] for item in hashes) and title_key(uploaded_name) != title_key(definition["title"]):
         raise HTTPException(status_code=400, detail=f"That file does not look like {definition['title']}")
-    starts_at, ends_at, is_public = round_window(series, duration_hours, is_public)
+    starts_at = utc_now()
     tournament = Tournament(
         code="".join(random.choice(CODE_CHARS) for _ in range(8)),
         name=name.strip(),
@@ -254,8 +195,7 @@ def create_console_tournament(name, definition, duration_hours, is_public, rom_f
         rom_hashes=",".join(hashes)[:400],
         is_public=is_public,
         starts_at=starts_at,
-        ends_at=ends_at,
-        **series_round_fields(series, db),
+        ends_at=starts_at + timedelta(hours=duration_hours),
     )
     while db.query(Tournament).filter(Tournament.code == tournament.code).first():
         tournament.code = "".join(random.choice(CODE_CHARS) for _ in range(8))
@@ -265,7 +205,7 @@ def create_console_tournament(name, definition, duration_hours, is_public, rom_f
         target.write_bytes(data)
         db.add(tournament)
         db.flush()
-        enrol_new_tournament(db, tournament, series, user)
+        db.add(TournamentEntry(tournament_id=tournament.id, user_id=user.id))
         db.commit()
     except Exception:
         db.rollback()
@@ -326,15 +266,13 @@ def create_tournament(
     duration_hours: int = Form(..., ge=1, le=24 * 30),
     is_public: bool = Form(True),
     rom_file: UploadFile = File(...),
-    series_code: str | None = Form(None, max_length=12),
     user: User = Depends(require_verified_user),
     db: Session = Depends(get_db),
 ):
     require_entitlement(user, db, "create_tournaments")
-    series = load_series_for_new_round(series_code, user, db)
     console_definition = get_definition(rom_name.strip()) if ":" in rom_name else None
     if console_definition:
-        return create_console_tournament(name, console_definition, duration_hours, is_public, rom_file, user, db, series)
+        return create_console_tournament(name, console_definition, duration_hours, is_public, rom_file, user, db)
     rom_name = normalise_rom_name(rom_name)
     ready_game = next((item for item in tournament_ready_games() if item["rom_name"] == rom_name), None)
     if not ready_game:
@@ -345,7 +283,7 @@ def create_tournament(
         raise HTTPException(status_code=400, detail="Tournament ROM must be a ZIP file")
     if normalise_rom_name(uploaded_name) != rom_name:
         raise HTTPException(status_code=400, detail=f"Upload {rom_name}.zip for the selected game")
-    starts_at, ends_at, is_public = round_window(series, duration_hours, is_public)
+    starts_at = utc_now()
     tournament = Tournament(
         code="".join(random.choice(CODE_CHARS) for _ in range(8)),
         name=name.strip(),
@@ -355,8 +293,7 @@ def create_tournament(
         rom_file_name=uploaded_name,
         is_public=is_public,
         starts_at=starts_at,
-        ends_at=ends_at,
-        **series_round_fields(series, db),
+        ends_at=starts_at + timedelta(hours=duration_hours),
     )
     while db.query(Tournament).filter(Tournament.code == tournament.code).first():
         tournament.code = "".join(random.choice(CODE_CHARS) for _ in range(8))
@@ -376,7 +313,7 @@ def create_tournament(
         temporary.replace(target)
         db.add(tournament)
         db.flush()
-        enrol_new_tournament(db, tournament, series, user)
+        db.add(TournamentEntry(tournament_id=tournament.id, user_id=user.id))
         db.commit()
     except Exception:
         db.rollback()
@@ -391,9 +328,7 @@ def create_tournament(
 def my_tournaments(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = db.query(Tournament).join(
         TournamentEntry, TournamentEntry.tournament_id == Tournament.id,
-    ).filter(
-        TournamentEntry.user_id == user.id, Tournament.series_id.is_(None),
-    ).order_by(desc(Tournament.created_at)).limit(50).all()
+    ).filter(TournamentEntry.user_id == user.id).order_by(desc(Tournament.created_at)).limit(50).all()
     return [
         {**serialize_tournament(item, db, user.id), "can_delete": can_manage_tournament(item, user)}
         for item in rows
@@ -403,7 +338,7 @@ def my_tournaments(user: User = Depends(get_current_user), db: Session = Depends
 @router.get("/public")
 def public_tournaments(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = db.query(Tournament).filter(
-        Tournament.is_public.is_(True), Tournament.series_id.is_(None),
+        Tournament.is_public.is_(True),
     ).order_by(desc(Tournament.created_at)).limit(100).all()
     return [
         {**serialize_tournament(item, db, user.id), "can_delete": can_manage_tournament(item, user)}
