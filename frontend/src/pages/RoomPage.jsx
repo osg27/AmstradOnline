@@ -64,6 +64,7 @@ import RoomTopBar, { PlayerAvatar } from '../features/room-ui/RoomTopBar';
 import RoomDock from '../features/room-ui/RoomDock';
 import RoomHud, { Pill } from '../features/room-ui/RoomHud';
 import TouchControls from '../features/room-ui/TouchControls';
+import { fetchServerSamples } from '../features/arcade/serverSamples';
 import StartHereCard from '../features/room-ui/StartHereCard';
 import Icon from '../features/room-ui/icons';
 import useRoomViewport, { useWindowWidth } from '../features/room-ui/useRoomViewport';
@@ -6242,6 +6243,25 @@ export default function RoomPage() {
 
     setError('');
     const bytes = new Uint8Array(await file.arrayBuffer());
+
+    // Shared sample sets live on the server. Anything the player's own folder already supplied wins;
+    // a failure here never stops the game starting (fetchServerSamples does not throw).
+    let samples = sampleFiles;
+    const phoneLike = window.matchMedia?.('(pointer: coarse)').matches;
+    const serverSamples = await fetchServerSamples(file.name, {
+      alreadyHave: sampleFiles.map((sample) => sample.fileName),
+      onProgress: ({ name, loaded, total }) => setStatus(
+        `Downloading sound pack ${name} ${total ? `${Math.round((loaded / total) * 100)}% of ${Math.round(total / 1048576)} MB` : `${Math.round(loaded / 1048576)} MB`}`,
+      ),
+      confirmLarge: phoneLike
+        ? ({ name, size }) => window.confirm(`${name}.zip is a ${Math.round(size / 1048576)} MB sound pack for this game. Download it? Cancel to play without the sound effects.`)
+        : null,
+    });
+    if (serverSamples.length) {
+      samples = [...sampleFiles, ...serverSamples];
+      addLog(`Loaded shared MAME samples: ${serverSamples.map((sample) => sample.fileName).join(', ')}`);
+    }
+
     const frame = await reloadArcadeFrame();
 
     if (!frame) {
@@ -6252,7 +6272,7 @@ export default function RoomPage() {
       type: 'arcade_autoload',
       fileName: file.name,
       bytes,
-      samples: sampleFiles,
+      samples,
       saveNamespace: tournamentCode
         ? tournamentSaveNamespace || `tournament-${tournamentCode}-${username || 'entrant'}`
         : '',
@@ -8131,6 +8151,33 @@ export default function RoomPage() {
     }
     setIsScreenFullscreen((value) => !value);
   }
+
+  // Phones: turning the phone sideways arms fullscreen. Browsers only allow it from a real tap
+  // (a rotation is not one), so the next touch on the room enters it. Turning back to portrait
+  // leaves it again, but only if this effect was what entered it.
+  const autoFullscreenRef = useRef(false);
+  const autoFullscreenHintShownRef = useRef(false);
+  useEffect(() => {
+    if (obsCaptureMode || !room) return undefined;
+    if (viewport === 'phone') {
+      if (autoFullscreenRef.current && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      autoFullscreenRef.current = false;
+      return undefined;
+    }
+    const root = roomRootRef.current;
+    if (viewport !== 'land' || !root || !document.fullscreenEnabled || document.fullscreenElement) return undefined;
+    function enterFullscreen(event) {
+      if (event.pointerType !== 'touch') return;
+      root.removeEventListener('pointerdown', enterFullscreen, true);
+      root.requestFullscreen?.().then(() => { autoFullscreenRef.current = true; }).catch(() => {});
+    }
+    root.addEventListener('pointerdown', enterFullscreen, true);
+    if (!autoFullscreenHintShownRef.current) {
+      autoFullscreenHintShownRef.current = true;
+      pushRoomToast({ kind: 'info', icon: '⛶', title: 'Touch the screen for fullscreen', duration: 3500 });
+    }
+    return () => root.removeEventListener('pointerdown', enterFullscreen, true);
+  }, [viewport, obsCaptureMode, Boolean(room)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Idle: top bar and dock fade after 3.5 s without pointer movement (desktop).
   const idleAllowed = viewport === 'desktop' && !gameMenuOpen && !obsCaptureMode && !showStartHere

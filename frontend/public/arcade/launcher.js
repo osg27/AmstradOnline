@@ -1172,7 +1172,8 @@
       currentSampleFiles = Array.isArray(message.samples)
         ? message.samples.map((sample) => ({
           fileName: sample?.fileName || '',
-          bytes: new Uint8Array(sample?.bytes || []),
+          // Already a typed array after postMessage: reuse it rather than copying a very large set.
+          bytes: ArrayBuffer.isView(sample?.bytes) ? sample.bytes : new Uint8Array(sample?.bytes || []),
         }))
         : [];
       loadCurrentRom();

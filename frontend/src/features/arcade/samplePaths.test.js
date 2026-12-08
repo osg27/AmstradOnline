@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ARCADE_SYSTEM_DIRECTORY,
   buildSampleRawFiles,
+  LARGE_SAMPLE_BYTES,
   describeSampleFiles,
   missingRequiredCoreOptions,
   parseCoreOptionFile,
@@ -81,5 +82,13 @@ describe('MAME sample layout', () => {
 
   it('reports every required option as missing when the core option file is absent', () => {
     expect(missingRequiredCoreOptions({})).toHaveLength(2);
+  });
+});
+
+describe('large sample sets', () => {
+  it('stages a very large set only in the core directory to halve its memory use', () => {
+    const big = { fileName: 'ffight.zip', bytes: { length: LARGE_SAMPLE_BYTES } };
+    const rawFiles = buildSampleRawFiles([big]);
+    expect(Object.keys(rawFiles)).toEqual([`${sampleDirectories()[0]}/ffight.zip`]);
   });
 });

@@ -26,6 +26,7 @@ services:
       - ./library_media:/library_media
       - tournament_roms:/app/storage/tournaments
       - link_game_disks:/app/storage/link-games
+      - arcade_samples:/app/storage/arcade_samples
     env_file:
       - .env
     ports:
@@ -51,3 +52,4 @@ volumes:
   amstrad_postgres_data:
   tournament_roms:
   link_game_disks:
+  arcade_samples:

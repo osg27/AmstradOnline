@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import AutoScoreAdmin from '../components/AutoScoreAdmin';
+import ArcadeSamplesAdmin from '../components/ArcadeSamplesAdmin';
 import { apiFetch } from '../api/client';
 import AppShell from '../components/AppShell';
 import AdminPlayHistory from '../components/AdminPlayHistory';
@@ -216,6 +217,7 @@ export default function AdminPage() {
               </div>
             </div>
             <AutoScoreAdmin />
+            <ArcadeSamplesAdmin />
           </>
         ) : null}
       </div>

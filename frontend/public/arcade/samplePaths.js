@@ -31,12 +31,18 @@ export function sampleDirectories() {
   ];
 }
 
+// Sets this big (Final Fight, Moonwalker, Double Dragon are 300+ MB) are staged once, in the
+// directory the core reads with its pinned subfolder option. Writing them to both directories
+// would double their memory use and make phones give up.
+export const LARGE_SAMPLE_BYTES = 64 * 1024 * 1024;
+
 export function buildSampleRawFiles(samples) {
   const rawFiles = {};
   for (const sample of samples || []) {
     const name = sampleFileName(sample?.fileName);
     if (!name || !sample?.bytes?.length) continue;
-    for (const directory of sampleDirectories()) {
+    const directories = sample.bytes.length >= LARGE_SAMPLE_BYTES ? sampleDirectories().slice(0, 1) : sampleDirectories();
+    for (const directory of directories) {
       rawFiles[`${directory}/${name}`] = sample.bytes;
     }
   }
