@@ -1,14 +1,14 @@
 import { SUPPORTER_UI_ENABLED } from '../config/supporterUi';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import AppShell from '../components/AppShell';
 import RecentArcadeScores from '../features/home/RecentArcadeScores';
 import SupporterLockModal from '../components/SupporterLockModal';
 import useEntitlement from '../hooks/useEntitlement';
 import { apiFetch } from '../api/client';
-import { sameScoreboardGame } from '../features/autoScores/libraryMatch';
-import { getLocalLibraryGames, readLocalLibraryFile } from '../localLibraryDb';
-import { prepareTournamentMameFile } from '../vipMameCache';
+import {
+  buildTournamentForm, gameOptionId, gameOptionLabel, launchTournamentGame, useSelectedGame, useTournamentGameOptions,
+} from '../features/compete/tournamentGames';
 import '../features/home/home.css';
 import '../features/compete/compete.css';
 import {
@@ -31,25 +31,6 @@ function remainingText(tournament) {
   return `${hours}h ${remainingMinutes}m`;
 }
 
-function gameOptionLabel(game) {
-  return game.console_system ? `${game.display_name} — ${game.system}${game.libraryFile ? ` (${game.libraryFile.fileName || game.libraryFile.path.split(/[\/]/).pop()})` : ''}` : `${game.display_name} — MAME Arcade [${game.rom_name}]`;
-}
-
-const CONSOLE_ROM_PATTERN = /\.(?:nes|sfc|smc|md|gen|smd|bin|sms)$/i;
-
-function tournamentRomKey(value) {
-  return String(value || '').split(/[\\/]/).pop().replace(/\.(?:zip|7z)$/i, '').toLowerCase();
-}
-
-async function readTournamentLibraryFile(game) {
-  if (game?.handle?.queryPermission && game.handle.requestPermission) {
-    let permission = await game.handle.queryPermission({ mode: 'read' });
-    if (permission !== 'granted') permission = await game.handle.requestPermission({ mode: 'read' });
-    if (permission !== 'granted') throw new Error('Allow access to the connected MAME folder to create this tournament.');
-  }
-  return readLocalLibraryFile(game);
-}
-
 export default function TournamentsPage() {
   const { code: routeCode } = useParams();
   const navigate = useNavigate();
@@ -59,9 +40,13 @@ export default function TournamentsPage() {
   const [leaderboard, setLeaderboard] = useState([]);
   const [mine, setMine] = useState([]);
   const [publicTournaments, setPublicTournaments] = useState([]);
-  const [games, setGames] = useState([]);
-  const [libraryGames, setLibraryGames] = useState([]);
-  const [gamesLoading, setGamesLoading] = useState(canCreateTournaments);
+  const { games, libraryGames, loading: gamesLoading, message: gamesMessage } = useTournamentGameOptions(canCreateTournaments);
+  const [mySeries, setMySeries] = useState([]);
+  const [publicSeries, setPublicSeries] = useState([]);
+  const [seriesOpen, setSeriesOpen] = useState(false);
+  const [seriesName, setSeriesName] = useState('');
+  const [seriesDuration, setSeriesDuration] = useState(168);
+  const [seriesPublic, setSeriesPublic] = useState(true);
   const [codeCopied, setCodeCopied] = useState(false);
   const [name, setName] = useState('');
   const [romName, setRomName] = useState('');
@@ -78,14 +63,7 @@ export default function TournamentsPage() {
   const buckets = useBuckets(mine, publicTournaments);
   const myUsername = localStorage.getItem('username') || '';
 
-  const selectedGame = useMemo(
-    () => games.find((game) => (game.option_id || game.rom_name) === romName),
-    [games, romName],
-  );
-  const selectedLibraryGame = useMemo(
-    () => libraryGames.find((game) => tournamentRomKey(game.fileName || game.path) === romName),
-    [libraryGames, romName],
-  );
+  const { game: selectedGame, libraryFile: selectedLibraryFile, ready: selectedReady } = useSelectedGame(games, libraryGames, romName);
 
   async function loadTournament(code) {
     const normalized = code.trim().toUpperCase();
@@ -105,36 +83,19 @@ export default function TournamentsPage() {
     Promise.all([
       apiFetch('/auth/tournaments/mine'),
       apiFetch('/auth/tournaments/public'),
-      canCreateTournaments ? apiFetch('/auth/tournaments/games') : Promise.resolve([]),
-      canCreateTournaments ? getLocalLibraryGames() : Promise.resolve([]),
-    ]).then(([myTournaments, visibleTournaments, availableGames, localGames]) => {
+      apiFetch('/auth/tournaments/series/mine'),
+      apiFetch('/auth/tournaments/series/public'),
+    ]).then(([myTournaments, visibleTournaments, myOwnSeries, visibleSeries]) => {
       setMine(Array.isArray(myTournaments) ? myTournaments : []);
       setPublicTournaments(Array.isArray(visibleTournaments) ? visibleTournaments : []);
-      const localMameGames = (Array.isArray(localGames) ? localGames : [])
-        .filter((game) => game.system === 'arcade' && /\.zip$/i.test(game.fileName || game.path || ''));
-      const localRomNames = new Set(localMameGames.map((game) => tournamentRomKey(game.fileName || game.path)));
-      const available = Array.isArray(availableGames) ? availableGames : [];
-      // Console games: one option per matching (unzipped) ROM in the connected library.
-      const localConsoleGames = (Array.isArray(localGames) ? localGames : []).filter((game) => (
-        ['nes', 'snes', 'megadrive', 'mastersystem'].includes(game.system) && CONSOLE_ROM_PATTERN.test(game.fileName || game.path || '')
-      ));
-      const consoleOptions = available.filter((game) => game.console_system).flatMap((game) => {
-        return localConsoleGames
-          .filter((local) => local.system === game.console_system && sameScoreboardGame(game.console_system, local.title || local.fileName || local.path, game.display_name))
-          .map((local) => ({ ...game, libraryFile: local, option_id: `${game.rom_name}|${local.id || local.fileName || local.path}` }));
-      });
-      const tournamentGames = [
-        ...available.filter((game) => !game.console_system && localRomNames.has(game.rom_name)),
-        ...consoleOptions,
-      ];
-      setLibraryGames(localMameGames);
-      setGames(tournamentGames);
-      if (canCreateTournaments && !tournamentGames.length) {
-        setStatus('No tournament-ready games were found in your connected MAME library.');
-      }
-    }).catch((error) => setStatus(`Could not load tournament games: ${error.message}`))
-      .finally(() => setGamesLoading(false));
-  }, [canCreateTournaments]);
+      setMySeries(Array.isArray(myOwnSeries) ? myOwnSeries : []);
+      setPublicSeries(Array.isArray(visibleSeries) ? visibleSeries : []);
+    }).catch((error) => setStatus(`Could not load tournaments: ${error.message}`));
+  }, []);
+
+  useEffect(() => {
+    if (gamesMessage) setStatus(gamesMessage);
+  }, [gamesMessage]);
 
   useEffect(() => {
     if (!routeCode) return;
@@ -176,6 +137,12 @@ export default function TournamentsPage() {
     setBusy(true);
     setStatus('Joining tournament…');
     try {
+      const isSeries = await apiFetch(`/auth/tournaments/series/${encodeURIComponent(normalized)}`).then(() => true, () => false);
+      if (isSeries) {
+        await apiFetch(`/auth/tournaments/series/${encodeURIComponent(normalized)}/join`, { method: 'POST' });
+        navigate(`/tournaments/series/${normalized}`);
+        return;
+      }
       await apiFetch(`/auth/tournaments/${encodeURIComponent(normalized)}/join`, { method: 'POST' });
       navigate(`/tournaments/${normalized}`);
       await loadTournament(normalized);
@@ -192,15 +159,9 @@ export default function TournamentsPage() {
     setBusy(true);
     setStatus('Reading the tournament ROM from your library…');
     try {
-      if (!selectedGame?.console_system && !selectedLibraryGame) throw new Error(`Add ${selectedGame?.file_name || 'the selected ROM'} to your connected MAME library first.`);
-      const tournamentRom = await readTournamentLibraryFile(selectedGame?.console_system ? selectedGame.libraryFile : selectedLibraryGame);
+      if (!selectedReady) throw new Error(`Add ${selectedGame?.file_name || 'the selected ROM'} to your connected MAME library first.`);
+      const form = await buildTournamentForm({ name, game: selectedGame, libraryFile: selectedLibraryFile, durationHours, isPublic });
       setStatus('Creating tournament…');
-      const form = new FormData();
-      form.append('name', name);
-      form.append('rom_name', selectedGame.rom_name);
-      form.append('duration_hours', String(Number(durationHours)));
-      form.append('is_public', String(isPublic));
-      form.append('rom_file', tournamentRom, selectedGame.console_system ? (selectedGame.libraryFile.fileName || selectedGame.libraryFile.path.split(/[\/]/).pop()) : selectedGame.file_name);
       const created = await apiFetch('/auth/tournaments', {
         method: 'POST',
         body: form,
@@ -222,53 +183,31 @@ export default function TournamentsPage() {
     }
   }
 
+  async function createSeries(event) {
+    event.preventDefault();
+    setBusy(true);
+    setStatus('Creating series…');
+    try {
+      const created = await apiFetch('/auth/tournaments/series', {
+        method: 'POST',
+        body: JSON.stringify({ name: seriesName, duration_hours: Number(seriesDuration), is_public: seriesPublic }),
+      });
+      setSeriesOpen(false);
+      setSeriesName('');
+      navigate(`/tournaments/series/${created.code}`);
+    } catch (error) {
+      setStatus(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function play() {
     if (!tournament) return;
     setBusy(true);
     setStatus('Preparing tournament game…');
     try {
-      const game = await apiFetch(`/auth/tournaments/${encodeURIComponent(tournament.code)}/game`);
-      if (game.system) {
-        // Console tournament: the room downloads the creator's ROM and loads it in the matching emulator.
-        sessionStorage.setItem('oldstylegaming:pendingLocalGame', JSON.stringify({
-          id: game.id, title: game.title, fileName: game.file_name, system: game.system, roomSystem: game.system,
-          source: 'tournament-console', tournamentCode: tournament.code, tournamentName: tournament.name,
-        }));
-        const consoleRoom = await apiFetch('/rooms/create', {
-          method: 'POST', body: JSON.stringify({ system: game.system, hosting_mode: 'solo', party_max_players: 2 }),
-        });
-        const consoleParams = new URLSearchParams({
-          localGame: game.id, tournament: tournament.code, returnTo: `/tournaments/${tournament.code}`, mode: 'solo',
-        });
-        navigate(`/room/${consoleRoom.room_code}?${consoleParams.toString()}`);
-        return;
-      }
-      await prepareTournamentMameFile(tournament.code, game.file_name, ({ loaded, total }) => {
-        setProgress({ loaded, total, percent: total ? Math.round((loaded / total) * 100) : 0 });
-      });
-      sessionStorage.setItem('oldstylegaming:pendingLocalGame', JSON.stringify({
-        id: game.id,
-        title: game.title,
-        fileName: game.file_name,
-        tournamentHiTemplate: game.hi_template,
-        tournamentSaveNamespace: game.save_namespace,
-        system: 'arcade',
-        roomSystem: 'arcade',
-        source: 'tournament-mame',
-        tournamentCode: tournament.code,
-        tournamentName: tournament.name,
-      }));
-      const room = await apiFetch('/rooms/create', {
-        method: 'POST',
-        body: JSON.stringify({ system: 'arcade', hosting_mode: 'solo', party_max_players: 8 }),
-      });
-      const params = new URLSearchParams({
-        localGame: game.id,
-        tournament: tournament.code,
-        returnTo: `/tournaments/${tournament.code}`,
-        mode: 'solo',
-      });
-      navigate(`/room/${room.room_code}?${params.toString()}`);
+      await launchTournamentGame(tournament, navigate, setProgress);
     } catch (error) {
       setStatus(error.message);
       setBusy(false);
@@ -359,6 +298,7 @@ export default function TournamentsPage() {
           {SUPPORTER_UI_ENABLED || canCreateTournaments ? (<button type="button" onClick={() => canCreateTournaments ? setCreateOpen(true) : setSupporterLock('Creating tournaments')}>
             {canCreateTournaments ? 'Create tournament' : '🔒 Create tournament'}
           </button>) : null}
+          {canCreateTournaments ? <button type="button" className="secondary" onClick={() => setSeriesOpen(true)}>Create series</button> : null}
         </div>
         {status ? <p className="status-message cmp-status" role="status">{status}</p> : null}
       </header>
@@ -423,6 +363,27 @@ export default function TournamentsPage() {
           ) : <Empty title="No live tournament right now">When a tournament opens it shows up here with its countdown.</Empty>}
         </Section>
 
+        {(() => {
+          const byCode = new Map();
+          [...mySeries, ...publicSeries].forEach((item) => { if (!byCode.has(item.code)) byCode.set(item.code, item); });
+          // A series with fewer than 2 games is still being set up: only its managers see it listed.
+          const visible = [...byCode.values()].filter((item) => item.ready || item.can_manage);
+          return visible.length ? (
+            <Section id="cmp-series" title="Series" hint="Several games, one cumulative table. Placement points add up across every game.">
+              <ul className="cmp-mine-list">{visible.map((item) => (
+                <li key={item.code}>
+                  <Link to={`/tournaments/series/${item.code}`}>
+                    <StatePill status={item.status} />
+                    <strong>{item.name}</strong>
+                    <span className="cmp-mine-game">{item.round_count} game{item.round_count === 1 ? '' : 's'} · {item.member_count} player{item.member_count === 1 ? '' : 's'}{item.ready ? '' : ' · setting up'}</span>
+                    <small>{item.code}</small>
+                  </Link>
+                </li>
+              ))}</ul>
+            </Section>
+          ) : null;
+        })()}
+
         <Section id="cmp-upcoming" title="Upcoming">
           {buckets.upcoming.length ? (
             <div className="cmp-grid">{buckets.upcoming.map((item) => <TournamentCard key={item.code} item={item} art={artFor(item.rom_name)} remaining={remainingText(item)} />)}</div>
@@ -479,14 +440,14 @@ export default function TournamentsPage() {
                     const normalized = value.trim().toLowerCase();
                     const match = games.find((game) => gameOptionLabel(game).toLowerCase() === normalized || game.rom_name.toLowerCase() === normalized);
                     setGameQuery(value);
-                    setRomName(match ? (match.option_id || match.rom_name) : '');
+                    setRomName(match ? gameOptionId(match) : '');
                   }}
                   placeholder={gamesLoading ? 'Loading MAME Arcade games…' : 'Type a game name or ROM name'}
                   autoComplete="off"
                   required
                 />
                 <datalist id="tournament-mame-games">
-                  {games.map((game) => <option key={game.option_id || game.rom_name} value={gameOptionLabel(game)} />)}
+                  {games.map((game) => <option key={gameOptionId(game)} value={gameOptionLabel(game)} />)}
                 </datalist>
                 <small>{selectedGame?.console_system
                   ? `${selectedGame.system} game with an automatic scoreboard. Everyone plays this ROM from your library.`
@@ -499,7 +460,30 @@ export default function TournamentsPage() {
               </label>
               <div className="tournament-modal-actions">
                 <button type="button" className="secondary" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button>
-                <button type="submit" disabled={busy || !name.trim() || !selectedGame || (!selectedGame.console_system && !selectedLibraryGame)}>{busy ? 'Creating…' : 'Create tournament'}</button>
+                <button type="submit" disabled={busy || !name.trim() || !selectedReady}>{busy ? 'Creating…' : 'Create tournament'}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      ) : null}
+      {canCreateTournaments && seriesOpen ? (
+        <div className="tournament-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setSeriesOpen(false); }}>
+          <section className="tournament-modal" role="dialog" aria-modal="true" aria-labelledby="create-series-title">
+            <div className="tournament-modal-heading">
+              <div><p className="eyebrow">NEW SERIES</p><h2 id="create-series-title">Create a series</h2></div>
+              <button type="button" className="secondary tournament-modal-close" aria-label="Close" disabled={busy} onClick={() => setSeriesOpen(false)}>×</button>
+            </div>
+            <p>A series is 2 to 5 games played over one time window. Each game has its own scoreboard, and players earn placement points that add up in a cumulative table. You add the games on the next screen.</p>
+            <form className="tournament-create-form" onSubmit={createSeries}>
+              <label>Name<input value={seriesName} onChange={(event) => setSeriesName(event.target.value)} placeholder="Weekend arcade cup" minLength={3} maxLength={120} required /></label>
+              <label>Duration<select value={seriesDuration} onChange={(event) => setSeriesDuration(Number(event.target.value))}><option value={24}>24 hours</option><option value={72}>3 days</option><option value={168}>1 week</option><option value={336}>2 weeks</option><option value={720}>30 days</option></select></label>
+              <label className="tournament-visibility-option">
+                <input type="checkbox" checked={!seriesPublic} onChange={(event) => setSeriesPublic(!event.target.checked)} />
+                <span><strong>Private series</strong><small>Only people with its code can find and join it.</small></span>
+              </label>
+              <div className="tournament-modal-actions">
+                <button type="button" className="secondary" disabled={busy} onClick={() => setSeriesOpen(false)}>Cancel</button>
+                <button type="submit" disabled={busy || seriesName.trim().length < 3}>{busy ? 'Creating…' : 'Create series'}</button>
               </div>
             </form>
           </section>

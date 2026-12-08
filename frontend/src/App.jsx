@@ -17,6 +17,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage';
 import VerifyEmailPage from './pages/VerifyEmailPage';
 import ResendVerificationPage from './pages/ResendVerificationPage';
 import TournamentsPage from './pages/TournamentsPage';
+import TournamentSeriesPage from './pages/TournamentSeriesPage';
 import ProfilePage from './pages/ProfilePage';
 import MameAchievementsPreviewPage from './pages/MameAchievementsPreviewPage';
 import TournamentNotifications from './components/TournamentNotifications';
@@ -111,6 +112,14 @@ export default function App() {
         element={(
           <PrivateRoute>
             <TournamentsPage />
+          </PrivateRoute>
+        )}
+      />
+      <Route
+        path="/tournaments/series/:code"
+        element={(
+          <PrivateRoute>
+            <TournamentSeriesPage />
           </PrivateRoute>
         )}
       />
