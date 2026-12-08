@@ -2,6 +2,12 @@ import React, { useCallback, useEffect, useRef } from 'react';
 import Icon from './icons';
 import { dpadMaskFromOffset } from './roomUiConfig';
 
+// Floating thumbstick geometry (CSS px). The base appears under the thumb; if the thumb drags
+// past STICK_RADIUS the base follows it, so the stick "moves with your thumb".
+const STICK_RADIUS = 46;
+const STICK_DEADZONE = 12;
+const STICK_EDGE = STICK_RADIUS + 8;
+
 /**
  * On-screen touch controls for phones. Produces the same joystick mask bits as
  * a gamepad and hands them to `onMaskChange` (RoomPage → sendLocalJoystickMask).
@@ -11,7 +17,10 @@ import { dpadMaskFromOffset } from './roomUiConfig';
 export default function TouchControls({ profile, onMaskChange, onFirstTouch, padConnected, padName, padKind, disabled, menuHint }) {
   const pointersRef = useRef(new Map()); // pointerId -> mask bits
   const lastMaskRef = useRef(0);
-  const dpadRef = useRef(null);
+  const zoneRef = useRef(null);
+  const baseRef = useRef(null);
+  const knobRef = useRef(null);
+  const stickRef = useRef(null); // { pointerId, ox, oy } in client coords while the stick is held
   const onMaskChangeRef = useRef(onMaskChange);
   onMaskChangeRef.current = onMaskChange;
 
@@ -38,10 +47,68 @@ export default function TouchControls({ profile, onMaskChange, onFirstTouch, pad
 
   useEffect(() => () => releaseAll(), [releaseAll]);
 
-  function dpadBits(event) {
-    const rect = dpadRef.current?.getBoundingClientRect();
-    if (!rect) return 0;
-    return dpadMaskFromOffset(event.clientX - (rect.left + rect.width / 2), event.clientY - (rect.top + rect.height / 2));
+  function resetStickVisuals() {
+    const base = baseRef.current;
+    const knob = knobRef.current;
+    if (base) {
+      base.style.left = '';
+      base.style.top = '';
+      base.classList.remove('held');
+    }
+    if (knob) knob.style.transform = '';
+  }
+
+  function stickDown(event) {
+    if (stickRef.current) return;
+    const rect = zoneRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    // Keep the whole base inside the zone, then centre it where the thumb landed.
+    const ox = Math.min(Math.max(event.clientX, rect.left + STICK_EDGE), Math.max(rect.left + STICK_EDGE, rect.right - STICK_EDGE));
+    const oy = Math.min(Math.max(event.clientY, rect.top + STICK_EDGE), Math.max(rect.top + STICK_EDGE, rect.bottom - STICK_EDGE));
+    stickRef.current = { pointerId: event.pointerId, ox, oy };
+    const base = baseRef.current;
+    if (base) {
+      base.style.left = `${ox - rect.left}px`;
+      base.style.top = `${oy - rect.top}px`;
+      base.classList.add('held');
+    }
+    start(event, 0);
+    stickMove(event);
+  }
+
+  function stickMove(event) {
+    const stick = stickRef.current;
+    if (!stick || stick.pointerId !== event.pointerId) return;
+    let dx = event.clientX - stick.ox;
+    let dy = event.clientY - stick.oy;
+    const distance = Math.hypot(dx, dy);
+    if (distance > STICK_RADIUS) {
+      // Drag the base along behind the thumb instead of letting the thumb run off the stick.
+      const pull = (distance - STICK_RADIUS) / distance;
+      stick.ox += dx * pull;
+      stick.oy += dy * pull;
+      dx = event.clientX - stick.ox;
+      dy = event.clientY - stick.oy;
+      const rect = zoneRef.current?.getBoundingClientRect();
+      if (rect && baseRef.current) {
+        baseRef.current.style.left = `${stick.ox - rect.left}px`;
+        baseRef.current.style.top = `${stick.oy - rect.top}px`;
+      }
+    }
+    const reach = Math.min(Math.hypot(dx, dy), STICK_RADIUS);
+    const angle = Math.atan2(dy, dx);
+    if (knobRef.current) knobRef.current.style.transform = `translate(${Math.cos(angle) * reach}px, ${Math.sin(angle) * reach}px)`;
+    if (pointersRef.current.has(event.pointerId)) {
+      pointersRef.current.set(event.pointerId, dpadMaskFromOffset(dx, dy, STICK_DEADZONE));
+      publish();
+    }
+  }
+
+  function stickUp(event) {
+    if (stickRef.current?.pointerId !== event.pointerId) return;
+    stickRef.current = null;
+    resetStickVisuals();
+    end(event);
   }
 
   function start(event, bits) {
@@ -84,20 +151,16 @@ export default function TouchControls({ profile, onMaskChange, onFirstTouch, pad
   return (
     <div className="osg-touch" aria-hidden="true">
       <div
-        ref={dpadRef}
-        className="osg-dpad"
-        onPointerDown={(event) => start(event, dpadBits(event))}
-        onPointerMove={(event) => {
-          if (!pointersRef.current.has(event.pointerId)) return;
-          pointersRef.current.set(event.pointerId, dpadBits(event));
-          publish();
-        }}
-        onPointerUp={end}
-        onPointerCancel={end}
-        onLostPointerCapture={end}
+        ref={zoneRef}
+        className="osg-stick-zone"
+        onPointerDown={stickDown}
+        onPointerMove={stickMove}
+        onPointerUp={stickUp}
+        onPointerCancel={stickUp}
+        onLostPointerCapture={stickUp}
         onContextMenu={(event) => event.preventDefault()}
       >
-        <span className="u">▲</span><span className="l">◀</span><span className="c" /><span className="r">▶</span><span className="d">▼</span>
+        <div ref={baseRef} className="osg-stick-base"><div ref={knobRef} className="osg-stick-knob" /></div>
       </div>
       <div className={`osg-face ${faceClass}`}>
         {profile.face.map((button, index) => (
