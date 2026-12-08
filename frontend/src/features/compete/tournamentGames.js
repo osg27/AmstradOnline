@@ -1,4 +1,3 @@
-import { unzipSync } from 'fflate';
 import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { sameScoreboardGame } from '../autoScores/libraryMatch';
@@ -6,10 +5,7 @@ import { getLocalLibraryGames, readLocalLibraryFile } from '../../localLibraryDb
 import { prepareTournamentMameFile } from '../../vipMameCache';
 
 const CONSOLE_ROM_PATTERN = /\.(?:nes|sfc|smc|md|gen|smd|bin|sms)$/i;
-// Libraries often keep console ROMs zipped; the single ROM inside is unpacked before upload.
-const CONSOLE_LIBRARY_PATTERN = /\.(?:nes|sfc|smc|md|gen|smd|bin|sms|zip)$/i;
-const MAX_ZIPPED_CONSOLE_ROM_BYTES = 64 * 1024 * 1024;
-const CONSOLE_SYSTEMS =['nes', 'snes', 'megadrive', 'mastersystem'];
+const CONSOLE_SYSTEMS = ['nes', 'snes', 'megadrive', 'mastersystem'];
 
 export function tournamentRomKey(value) {
   return String(value || '').split(/[\\/]/).pop().replace(/\.(?:zip|7z)$/i, '').toLowerCase();
@@ -54,7 +50,7 @@ export function useTournamentGameOptions(enabled) {
       const localRomNames = new Set(localMameGames.map((game) => tournamentRomKey(game.fileName || game.path)));
       const available = Array.isArray(availableGames) ? availableGames : [];
       const localConsoleGames = locals.filter((game) => (
-        CONSOLE_SYSTEMS.includes(game.system) && CONSOLE_LIBRARY_PATTERN.test(game.fileName || game.path || '')
+        CONSOLE_SYSTEMS.includes(game.system) && CONSOLE_ROM_PATTERN.test(game.fileName || game.path || '')
       ));
       const consoleOptions = available.filter((game) => game.console_system).flatMap((game) => localConsoleGames
         .filter((local) => local.system === game.console_system && sameScoreboardGame(game.console_system, local.title || local.fileName || local.path, game.display_name))
@@ -85,33 +81,18 @@ export function useSelectedGame(games, libraryGames, selectedId) {
   }, [games, libraryGames, selectedId]);
 }
 
-async function unpackConsoleRom(file, zipName) {
-  if (file.size > MAX_ZIPPED_CONSOLE_ROM_BYTES) throw new Error(`${zipName} is too large to unpack here.`);
-  let entries;
-  try {
-    entries = unzipSync(new Uint8Array(await file.arrayBuffer()));
-  } catch {
-    throw new Error(`Could not read ${zipName}. Make sure it is a normal ZIP file.`);
-  }
-  const names = Object.keys(entries).filter((entry) => CONSOLE_ROM_PATTERN.test(entry) && entries[entry].length);
-  if (names.length !== 1) throw new Error(`${zipName} must contain exactly one ROM file (found ${names.length}).`);
-  return { rom: new Blob([entries[names[0]]]), romFileName: names[0].split(/[\\/]/).pop() };
-}
-
 /** FormData for POST /auth/tournaments (shared by single tournaments and series rounds). */
 export async function buildTournamentForm({ name, game, libraryFile, durationHours, isPublic, seriesCode }) {
-  let rom = await readTournamentLibraryFile(libraryFile);
-  let romFileName = game.console_system ? (libraryFile.fileName || libraryFile.path.split(/[\\/]/).pop()) : game.file_name;
-  if (game.console_system && /\.zip$/i.test(romFileName)) {
-    ({ rom, romFileName } = await unpackConsoleRom(rom, romFileName));
-  }
+  const rom = await readTournamentLibraryFile(libraryFile);
   const form = new FormData();
   form.append('name', name);
   form.append('rom_name', game.rom_name);
   form.append('duration_hours', String(Number(durationHours)));
   form.append('is_public', String(isPublic));
   if (seriesCode) form.append('series_code', seriesCode);
-  form.append('rom_file', rom, romFileName);
+  form.append('rom_file', rom, game.console_system
+    ? (libraryFile.fileName || libraryFile.path.split(/[\\/]/).pop())
+    : game.file_name);
   return form;
 }
 
