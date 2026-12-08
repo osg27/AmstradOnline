@@ -428,6 +428,14 @@
         pcsx_rearmed_duping_enable: 'enabled',
         pcsx_rearmed_spu_interpolation: 'simple',
       };
+    // The room page supplies the on-screen touch controls (and hides them when a controller is
+    // connected). Turn EmulatorJS's own virtual gamepad off so the two never overlap.
+    window.EJS_defaultOptions = { ...(window.EJS_defaultOptions || {}), 'virtual-gamepad': 'disabled' };
+    {
+      const hideBuiltInPad = document.createElement('style');
+      hideBuiltInPad.textContent = '.ejs_virtualGamepad_parent{display:none!important}';
+      document.head.appendChild(hideBuiltInPad);
+    }
     window.EJS_Buttons = {
       playPause: false,
       restart: false,
