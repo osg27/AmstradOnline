@@ -90,6 +90,33 @@ export default function AdminPage() {
     }
   }
 
+  async function toggleTournaments(user) {
+    setError('');
+    setSavingRoleUserId(user.id);
+    try {
+      const grant = !user.tournament_granted;
+      const updated = await apiFetch(
+        grant
+          ? `/auth/admin/users/${user.id}/entitlements`
+          : `/auth/admin/users/${user.id}/entitlements/create_tournaments`,
+        grant
+          ? { method: 'POST', body: JSON.stringify({ entitlement: 'create_tournaments' }) }
+          : { method: 'DELETE' },
+      );
+      const effective = (updated.entitlements || []).includes('create_tournaments');
+      setStats((current) => ({
+        ...current,
+        recent_users: current.recent_users.map((item) => (
+          item.id === user.id ? { ...item, tournament_granted: grant, can_create_tournaments: effective } : item
+        )),
+      }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingRoleUserId(null);
+    }
+  }
+
   return (
     <AppShell className="osg-legacy-page">
     <div className="page admin-page">
@@ -175,6 +202,7 @@ export default function AdminPage() {
                       <th>Last login</th>
                       <th>Logins</th>
                       <th>Role</th>
+                      <th>Tournaments</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -199,6 +227,22 @@ export default function AdminPage() {
                               <option value="admin">Admin</option>
                             </select>
                           )}
+                        </td>
+                        <td>
+                          <label
+                            title={user.can_create_tournaments && !user.tournament_granted
+                              ? 'Included with their admin role or Supporter plan'
+                              : 'Allow this user to create tournaments'}
+                          >
+                            <input
+                              type="checkbox"
+                              aria-label={`${user.username} can create tournaments`}
+                              checked={Boolean(user.can_create_tournaments)}
+                              disabled={savingRoleUserId === user.id
+                                || (user.can_create_tournaments && !user.tournament_granted)}
+                              onChange={() => toggleTournaments(user)}
+                            />
+                          </label>
                         </td>
                         <td>
                           <button

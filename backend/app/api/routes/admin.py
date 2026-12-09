@@ -142,6 +142,11 @@ def get_admin_stats(
         .limit(100)
         .all()
     )
+    granted_tournament_ids = {
+        user_id for (user_id,) in db.query(UserEntitlement.user_id).filter(
+            UserEntitlement.entitlement == "create_tournaments",
+        ).all()
+    }
     active_rooms = []
     if is_super_admin_user(admin_user):
         active_cutoff = now - timedelta(seconds=60)
@@ -190,6 +195,8 @@ def get_admin_stats(
                 "role": user.role,
                 "plan": user.plan or "FREE",
                 "is_super_admin": is_super_admin_user(user),
+                "can_create_tournaments": "create_tournaments" in entitlements_for(user, db),
+                "tournament_granted": user.id in granted_tournament_ids,
             }
             for user in recent_users
         ],
