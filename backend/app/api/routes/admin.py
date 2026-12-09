@@ -14,6 +14,11 @@ from app.models.room import Room, RoomActivity, RoomAccess
 from app.models.user import AccountToken, User, UserEntitlement
 from app.models.game_source import SavedGameSource
 from app.models.play_session import PlaySession
+from app.models.amiga_leaderboard import AmigaHighScore
+from app.models.auto_score import AutoHighScore, AutoScoreSetting
+from app.models.mame_leaderboard import MameHighScore
+from app.models.score import Score
+from app.models.tournament import Tournament, TournamentEntry, TournamentNotification, TournamentScore
 from app.core.play_history import serialize_session
 from app.core.entitlements import PLAN_ENTITLEMENTS, SUPPORTER_ENTITLEMENTS, entitlements_for
 
@@ -313,5 +318,35 @@ def delete_user(
     db.query(UserEntitlement).filter(UserEntitlement.user_id == user.id).delete(synchronize_session=False)
     db.query(SavedGameSource).filter(SavedGameSource.user_id == user.id).delete(synchronize_session=False)
     db.query(PlaySession).filter((PlaySession.user_id == user.id) | (PlaySession.host_id == user.id)).delete(synchronize_session=False)
+
+    # Score, leaderboard and tournament rows also reference the user; without removing them
+    # the final delete fails on a foreign key for anyone who has played or competed.
+    for model in (Score, AmigaHighScore, AutoHighScore, MameHighScore):
+        db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
+    db.query(AutoScoreSetting).filter(AutoScoreSetting.updated_by == user.id).update(
+        {AutoScoreSetting.updated_by: None}, synchronize_session=False,
+    )
+    owned_tournaments = db.query(Tournament).filter(Tournament.creator_user_id == user.id).all()
+    owned_tournament_ids = [item.id for item in owned_tournaments]
+    tournament_rom_paths = []
+    if owned_tournaments:
+        from app.api.routes.tournaments import tournament_rom_path
+        tournament_rom_paths = [tournament_rom_path(item) for item in owned_tournaments]
+    notification_filter = (
+        (TournamentNotification.recipient_user_id == user.id) | (TournamentNotification.actor_user_id == user.id)
+    )
+    score_filter = TournamentScore.user_id == user.id
+    entry_filter = TournamentEntry.user_id == user.id
+    if owned_tournament_ids:
+        notification_filter = notification_filter | TournamentNotification.tournament_id.in_(owned_tournament_ids)
+        score_filter = score_filter | TournamentScore.tournament_id.in_(owned_tournament_ids)
+        entry_filter = entry_filter | TournamentEntry.tournament_id.in_(owned_tournament_ids)
+    db.query(TournamentNotification).filter(notification_filter).delete(synchronize_session=False)
+    db.query(TournamentScore).filter(score_filter).delete(synchronize_session=False)
+    db.query(TournamentEntry).filter(entry_filter).delete(synchronize_session=False)
+    if owned_tournament_ids:
+        db.query(Tournament).filter(Tournament.id.in_(owned_tournament_ids)).delete(synchronize_session=False)
     db.delete(user)
     db.commit()
+    for path in tournament_rom_paths:
+        path.unlink(missing_ok=True)
