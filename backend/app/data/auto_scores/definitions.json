@@ -8769,7 +8769,7 @@
     "kind": "u",
     "size": 4
    },
-   "max_score": 4294967295,
+   "max_score": 42949672950,
    "gameover": {
     "condition": "any",
     "checks": [
@@ -8786,7 +8786,8 @@
      }
     ]
    },
-   "tier": "stable"
+   "tier": "stable",
+   "multiplier": 10
   },
   {
    "id": "megadrive:SonicAndKnuckles3",
@@ -8804,7 +8805,7 @@
     "kind": "u",
     "size": 4
    },
-   "max_score": 4294967295,
+   "max_score": 42949672950,
    "gameover": {
     "condition": "any",
     "checks": [
@@ -8821,7 +8822,8 @@
      }
     ]
    },
-   "tier": "stable"
+   "tier": "stable",
+   "multiplier": 10
   },
   {
    "id": "megadrive:SonicTheHedgehog",
@@ -8838,7 +8840,7 @@
     "kind": "u",
     "size": 4
    },
-   "max_score": 4294967295,
+   "max_score": 42949672950,
    "gameover": {
     "condition": "any",
     "checks": [
@@ -8855,7 +8857,8 @@
      }
     ]
    },
-   "tier": "stable"
+   "tier": "stable",
+   "multiplier": 10
   },
   {
    "id": "megadrive:SonicTheHedgehog2",
@@ -8872,7 +8875,7 @@
     "kind": "u",
     "size": 4
    },
-   "max_score": 4294967295,
+   "max_score": 42949672950,
    "gameover": {
     "condition": "any",
     "checks": [
@@ -8889,7 +8892,8 @@
      }
     ]
    },
-   "tier": "stable"
+   "tier": "stable",
+   "multiplier": 10
   },
   {
    "id": "megadrive:SonicTheHedgehog3",
@@ -8906,7 +8910,7 @@
     "kind": "u",
     "size": 4
    },
-   "max_score": 4294967295,
+   "max_score": 42949672950,
    "gameover": {
     "condition": "any",
     "checks": [
@@ -8923,7 +8927,8 @@
      }
     ]
    },
-   "tier": "stable"
+   "tier": "stable",
+   "multiplier": 10
   },
   {
    "id": "megadrive:SpaceHarrierII",

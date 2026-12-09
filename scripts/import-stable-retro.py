@@ -43,8 +43,16 @@ SHA1_RE = re.compile(r"^[0-9a-f]{40}$")
 MAX_DIGITS = 15  # keeps every value exactly representable as a JS number
 
 
-# Games whose memory holds the score in hundreds (the screen appends "00"), verified by hand.
-SCORE_MULTIPLIERS = {"megadrive:AlteredBeast": 100}
+# Games whose memory holds the score divided by a factor (the screen appends zeros).
+# Altered Beast shows hundreds; the Mega Drive Sonic games store the score / 10.
+SCORE_MULTIPLIERS = {
+    "megadrive:AlteredBeast": 100,
+    "megadrive:SonicTheHedgehog": 10,
+    "megadrive:SonicTheHedgehog2": 10,
+    "megadrive:SonicTheHedgehog3": 10,
+    "megadrive:SonicAndKnuckles": 10,
+    "megadrive:SonicAndKnuckles3": 10,
+}
 # Other names a game is known by (regional titles); matched as a prefix of the library or file name.
 TITLE_ALIASES = {"megadrive:StreetsOfRage2": ["Bare Knuckle II"]}
 
