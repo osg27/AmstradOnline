@@ -5,7 +5,9 @@ from fastapi import APIRouter, Depends, Query, Header, HTTPException
 from app.api.routes.auth import require_verified_user
 from app.core.security import decode_access_token
 from app.highscores.amiga.registry import get_extractor
+from app.highscores.auto.registry import get_definition
 from app.models.amiga_leaderboard import AmigaHighScore
+from app.models.auto_score import AutoHighScore, AutoScoreSetting
 from app.models.mame_leaderboard import MameHighScore, MameLeaderboardGame
 from app.models.score import Score
 from app.models.user import User
@@ -29,6 +31,8 @@ def get_current_user(authorization: str | None = Header(default=None), db: Sessi
     return user
 
 router = APIRouter(prefix="/scores", tags=["scores"])
+
+CONSOLE_SYSTEM_LABELS = {"nes": "NES", "snes": "SNES", "megadrive": "Mega Drive", "mastersystem": "Master System"}
 
 
 @router.get("/recent", response_model=list[RecentScoreEntry])
@@ -58,6 +62,19 @@ def get_recent_scores(
         .all()
     )
 
+    console_rows = (
+        db.query(AutoHighScore, User.username)
+        .join(User, AutoHighScore.user_id == User.id)
+        .order_by(desc(AutoHighScore.created_at), desc(AutoHighScore.id))
+        .limit(fetch_limit)
+        .all()
+    )
+    disabled_definitions = {
+        definition_id for (definition_id,) in db.query(AutoScoreSetting.definition_id).filter(
+            AutoScoreSetting.disabled == True,  # noqa: E712
+        ).all()
+    }
+
     entries = [
         RecentScoreEntry(
             username=username,
@@ -82,6 +99,19 @@ def get_recent_scores(
         )
         for score, username in amiga_rows
     )
+    for score, username in console_rows:
+        definition = get_definition(score.definition_id)
+        if not definition or score.definition_id in disabled_definitions:
+            continue
+        entries.append(RecentScoreEntry(
+            username=username,
+            system=score.system,
+            system_name=CONSOLE_SYSTEM_LABELS.get(score.system, score.system.upper()),
+            game_key=score.definition_id,
+            game_name=definition["title"],
+            score=score.score,
+            created_at=score.created_at,
+        ))
     entries.sort(key=lambda entry: entry.created_at, reverse=True)
     return entries[:limit]
 

@@ -14,7 +14,7 @@ function entryRomKey(entry) {
   return String(entry?.game_key || entry?.rom_name || '').replace(/\.(zip|7z)$/i, '').toLowerCase();
 }
 
-/** Site-wide recent arcade/Amiga scores (moved from the old lobby side rail to Compete). */
+/** Site-wide recent arcade, Amiga and console scores (moved from the old lobby side rail to Compete). */
 export default function RecentArcadeScores() {
   const navigate = useNavigate();
   const [scores, setScores] = useState([]);
@@ -108,22 +108,26 @@ export default function RecentArcadeScores() {
             <li key={`${entry.username}-${entry.system}-${entry.game_key || entry.rom_name}-${entry.created_at}`}>
               <span className="recent-score-player">{entry.username}</span>
               <strong>{Number(entry.score || 0).toLocaleString()}</strong>
-              <button
-                className="recent-score-game"
-                type="button"
-                disabled={Boolean(opening)}
-                title={`Play ${recentScoreGameName(entry)}`}
-                onClick={() => openGame(entry)}
-              >
-                {opening === entryRomKey(entry) ? 'Opening...' : recentScoreGameName(entry)}
-              </button>
+              {entry.system === 'arcade' || entry.system === 'amiga' ? (
+                <button
+                  className="recent-score-game"
+                  type="button"
+                  disabled={Boolean(opening)}
+                  title={`Play ${recentScoreGameName(entry)}`}
+                  onClick={() => openGame(entry)}
+                >
+                  {opening === entryRomKey(entry) ? 'Opening...' : recentScoreGameName(entry)}
+                </button>
+              ) : (
+                <span className="recent-score-game">{recentScoreGameName(entry)}</span>
+              )}
               <span className={`recent-score-system recent-score-system-${entry.system}`}>{entry.system_name}</span>
               <time dateTime={entry.created_at}>{formatPlayedAgo(entry.created_at)}</time>
             </li>
           ))}
         </ol>
       ) : (
-        <p className="recent-arcade-empty">No Arcade scores yet. Be the first to put your name on a cabinet.</p>
+        <p className="recent-arcade-empty">No scores yet. Be the first to put your name on the board.</p>
       )}
       {error ? <p className="error">{error}</p> : null}
     </section>
