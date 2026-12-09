@@ -16,11 +16,13 @@ MAX_SHA1_CANDIDATES = 8
 
 _ROMAN = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"}
 _EXTENSION = re.compile(r"\.(?:nes|sfc|smc|md|gen|smd|bin|sms|zip|7z)$", re.I)
+_FROM_LIBRARY = re.compile(r"^(.*?\.(?:nes|sfc|smc|md|gen|smd|bin|sms|zip|7z))\s+from\s+.*$", re.I)
 
 
 def title_key(title):
     """Loose title key shared with the frontend (features/autoScores/libraryMatch.js)."""
-    text = _EXTENSION.sub("", str(title or "").strip()).lower()
+    text = _FROM_LIBRARY.sub(lambda match: match.group(1), str(title or "").strip())  # room title: "<file>.md from <library name>"
+    text = _EXTENSION.sub("", text).lower()
     text = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", text).replace("&", " and ")
     words = re.sub(r"[^a-z0-9]+", " ", text).split()
     return "".join(_ROMAN.get(word, word) for word in words if word != "the")

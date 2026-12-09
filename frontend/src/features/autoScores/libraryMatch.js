@@ -9,6 +9,8 @@ const ROMAN = { ii: '2', iii: '3', iv: '4', v: '5', vi: '6', vii: '7', viii: '8'
 export function titleKey(title) {
   return String(title || '')
     .trim()
+    // Room titles read "<file>.md from <library name>": keep the file name.
+    .replace(/^(.*?\.(?:nes|sfc|smc|md|gen|smd|bin|sms|zip|7z))\s+from\s+.*$/i, '$1')
     .replace(/\.(?:nes|sfc|smc|md|gen|smd|bin|sms|zip|7z)$/i, '')
     .toLowerCase()
     .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
