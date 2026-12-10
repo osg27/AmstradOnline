@@ -17,8 +17,8 @@
   let currentHiTemplate = null;
   let scoreFileWatchTimer = null;
   let lastScoreFileSignature = '';
-  const playerMasks = [0, 0, 0, 0];
-  let lastSimulatedMasks = [0, 0, 0, 0];
+  const playerMasks = [0, 0, 0, 0, 0, 0, 0, 0];
+  let lastSimulatedMasks = [0, 0, 0, 0, 0, 0, 0, 0];
   let statusText = 'MAME 2003-Plus ready';
   const robotronDualStickRoms = new Set(['robotron', 'robotron12', 'robotronyo', 'robotryo']);
   const localSavePrefix = 'oldstylegaming:mame:saves:';
@@ -798,7 +798,7 @@
   }
 
   function setMask(player, mask) {
-    const playerIndex = Math.min(3, Math.max(0, (Number(player) || 1) - 1));
+    const playerIndex = Math.min(7, Math.max(0, (Number(player) || 1) - 1));
     playerMasks[playerIndex] = mask;
     simulateMask(playerIndex, mask);
   }
@@ -873,7 +873,7 @@
     const bit = keyToMaskBit(key);
     if (!bit) return;
 
-    const playerIndex = Math.min(3, Math.max(0, (Number(player) || 1) - 1));
+    const playerIndex = Math.min(7, Math.max(0, (Number(player) || 1) - 1));
     const current = playerMasks[playerIndex] || 0;
     const next = action === 'down' ? current | bit : current & ~bit;
     setMask(player, next);

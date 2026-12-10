@@ -7,6 +7,7 @@ import {
   prettifyFileName,
   sideLayoutFor,
   arcadeButtonCount,
+  arcadePlayerCount,
   touchProfileFor,
   withIndefiniteArticle,
 } from './roomUiConfig';
@@ -119,5 +120,14 @@ describe('arcade touch profile', () => {
   it('keeps the generic three-button layout when the game is unknown', () => {
     expect(touchProfileFor('arcade').face).toHaveLength(3);
     expect(touchProfileFor('arcade', { romFileName: 'mystery.zip' }).face).toHaveLength(3);
+  });
+});
+
+describe('arcadePlayerCount', () => {
+  it('sizes the cabinet to the game', () => {
+    expect(arcadePlayerCount('tmnt.zip')).toBe(4);
+    expect(arcadePlayerCount('xmen6p.zip')).toBe(6);
+    expect(arcadePlayerCount('pacman.zip')).toBe(2);
+    expect(arcadePlayerCount('')).toBe(4);
   });
 });
