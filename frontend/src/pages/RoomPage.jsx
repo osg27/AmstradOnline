@@ -1213,7 +1213,7 @@ export default function RoomPage() {
     : isX68000 ? X68000_FIRMWARE_KEY
     : '';
   const partyMaxPlayers = Math.min(20, Math.max(2, Number(room?.party_max_players) || 2));
-  const arcadeControlSlots = 2;
+  const arcadeControlSlots = arcadePlayerCount(loadedDiskName); // per game: 2, 3, 4, 6 or 8 players
   const isC64Party = isC64 && !isSoloMode && partyMaxPlayers > 2;
   const isArcadeParty = isArcade && !isSoloMode;
   const isSharedCpcParty = isCpcParty;

@@ -1,5 +1,6 @@
 // Pure helpers for the in-game room UI. No React, no emulator logic.
 import mameButtonCounts from '../../data/mameButtonCounts.json';
+import mamePlayerCounts from '../../data/mamePlayerCounts.json';
 
 // Micros where Esc is a real key the game may need. A tap goes to the
 // emulator; only a long press opens the menu.
@@ -136,6 +137,20 @@ const ARCADE_FACE_TONES = ['p', 'y', 'bl', 'g', 'p', 'y'];
 export function arcadeButtonCount(fileName) {
   const romName = String(fileName || '').split(/[\\/]/).pop().replace(/\.[a-z0-9]{1,4}$/i, '').toLowerCase();
   return ARCADE_BUTTON_COUNTS.has(romName) ? ARCADE_BUTTON_COUNTS.get(romName) : null;
+}
+
+// Simultaneous players per cabinet, from the mame2003-plus metadata ({ "<players>": [romsets] }, games
+// with three or more). Every other game is a one or two player cabinet.
+const ARCADE_PLAYER_COUNTS = new Map(
+  Object.entries(mamePlayerCounts).flatMap(([count, roms]) => roms.map((rom) => [rom, Number(count)])),
+);
+export const ARCADE_MAX_PLAYERS = 8;
+
+/** Control slots a MAME cabinet offers (2 to 8). Unknown or not yet loaded game: 4. */
+export function arcadePlayerCount(fileName) {
+  const romName = String(fileName || '').split(/[\\/]/).pop().replace(/\.[a-z0-9]{1,4}$/i, '').toLowerCase();
+  if (!romName) return 4;
+  return Math.min(ARCADE_MAX_PLAYERS, Math.max(2, ARCADE_PLAYER_COUNTS.get(romName) || 2));
 }
 
 function arcadeTouchProfile(buttonCount) {
