@@ -81,6 +81,7 @@ import {
   CRT_STORAGE_KEY,
   SIDE_PANELS_STORAGE_KEY,
   SYSTEM_COLORS,
+  arcadePlayerCount,
   deriveGameTitle,
   isKeyboardSystem,
   SIDE_PANELS_MIN_WIDTH,
