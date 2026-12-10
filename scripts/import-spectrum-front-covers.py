@@ -1,6 +1,7 @@
-"""Extract explicitly tagged Spectrum front covers from LaunchBox Metadata.zip.
+"""Extract explicitly tagged front covers from LaunchBox Metadata.zip.
 
-Usage: python scripts/import-spectrum-front-covers.py Metadata.zip output.json
+Usage: python scripts/import-spectrum-front-covers.py Metadata.zip output.json ["LaunchBox platform"]
+The platform defaults to Sinclair ZX Spectrum, e.g. "Commodore 64".
 Only metadata URLs are stored; no artwork or game files are redistributed.
 """
 import json
@@ -26,11 +27,11 @@ def records(archive):
                 depth -= 1
 
 
-def build(archive):
+def build(archive, platform='Sinclair ZX Spectrum'):
     games = {}
     images = {}
     for entry in records(archive):
-        if entry.tag == 'Game' and entry.findtext('Platform') == 'Sinclair ZX Spectrum':
+        if entry.tag == 'Game' and entry.findtext('Platform') == platform:
             games[entry.findtext('DatabaseID')] = entry.findtext('Name')
         elif entry.tag == 'GameImage' and entry.findtext('Type') == 'Box - Front':
             game_id = entry.findtext('DatabaseID')
@@ -45,14 +46,14 @@ def build(archive):
             if game_id not in images or candidate < images[game_id]:
                 images[game_id] = candidate
     return {'provider': 'LaunchBox Games Database', 'source': 'https://gamesdb.launchbox-app.com/Metadata.zip',
-            'type': 'Box - Front', 'platform': 'Sinclair ZX Spectrum',
+            'type': 'Box - Front', 'platform': platform,
             'covers': [{'title': games[key], 'id': key, 'url': 'https://images.launchbox-app.com/' + value[1]}
                        for key, value in sorted(images.items(), key=lambda item: games[item[0]].casefold())]}
 
 
 if __name__ == '__main__':
     with zipfile.ZipFile(sys.argv[1]) as archive:
-        result = build(archive)
+        result = build(archive, *sys.argv[3:4])
     target = Path(sys.argv[2])
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')

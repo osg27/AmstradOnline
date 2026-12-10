@@ -716,6 +716,7 @@ const LIBRETRO_BOXART_REPOS = {
   x68000: ['Sharp_-_X68000'],
 };
 
+const LAUNCHBOX_FRONT_COVER_SYSTEMS = new Set(['c64', 'cpc', 'atarist', 'msx']);
 const boxArtIndexCache = new Map();
 const arcadeParentKeyCache = new Map();
 const BOX_ART_NOISE_WORDS = new Set(['disney', 'disneys', 's', 'taito', 'sega', 'nintendo']);
@@ -1270,6 +1271,19 @@ async function getBoxArtIndex(systemId) {
         } catch {
           // Directory listings are a fallback for when the GitHub tree is stale or blocked.
         }
+      }
+    }
+    // libretro has few covers for some home computers (about 2,900 for C64).
+    // LaunchBox front covers fill the gaps; libretro matches still win.
+    if (LAUNCHBOX_FRONT_COVER_SYSTEMS.has(systemId)) {
+      try {
+        const response = await fetch(`/data/${systemId}-front-covers.json?v=1`);
+        if (response.ok) {
+          const payload = await response.json();
+          for (const cover of payload.covers || []) addBoxArtEntry(collection, '', cover.title, cover.url);
+        }
+      } catch {
+        // Best-effort supplement; libretro results above still apply.
       }
     }
     return collection;
