@@ -2468,7 +2468,7 @@ export default function LocalLibraryPage({ embedded = false, onboarding = false,
                 id: `archive-mame:${romKey}`,
                 title,
                 fileName,
-                path: `Internet Archive/roms/${fileName}`,
+                path: `Online library/roms/${fileName}`,
                 system: 'arcade',
                 roomSystem: 'arcade',
                 romKey,
@@ -3945,7 +3945,7 @@ export default function LocalLibraryPage({ embedded = false, onboarding = false,
           </div>
           <button type="button" className="secondary icon-button" onClick={() => setRemoteFallback(null)} aria-label="Close"><i className="bi bi-x-lg" /></button>
         </div>
-        <p>Internet Archive could not supply this game right now. If you already own the file, choose it below and the room will open normally.</p>
+        <p>The online library could not supply this game right now. If you already own the file, choose it below and the room will open normally.</p>
         <code>{remoteFallback.game.fileName || remoteFallback.game.archiveMemberPath}</code>
         <div className="library-version-dialog-actions">
           <button type="button" onClick={() => remoteFallbackInputRef.current?.click()}>Choose local game file</button>

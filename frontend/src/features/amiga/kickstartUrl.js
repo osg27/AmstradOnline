@@ -117,7 +117,7 @@ export async function downloadKickstarts(value) {
     const response = await fetchKickstartUrl(`https://archive.org/metadata/${encodeURIComponent(item)}`);
     const metadata = await response.json();
     const files = selectArchiveKickstartFiles(metadata.files || []);
-    if (!files.length) throw new Error('No supported A500 1.3 or A1200 3.1 ROM files found in this Archive.org listing.');
+    if (!files.length) throw new Error('No supported A500 1.3 or A1200 3.1 ROM files found in this file listing.');
     const found = new Map();
     for (const file of files) {
       const target = `https://archive.org/download/${encodeURIComponent(item)}/${file.name.split('/').map(encodeURIComponent).join('/')}`;
