@@ -60,6 +60,7 @@ export default function TournamentsPage() {
   const [mine, setMine] = useState([]);
   const [publicTournaments, setPublicTournaments] = useState([]);
   const [games, setGames] = useState([]);
+  const [missingGames, setMissingGames] = useState([]);
   const [libraryGames, setLibraryGames] = useState([]);
   const [gamesLoading, setGamesLoading] = useState(canCreateTournaments);
   const [codeCopied, setCodeCopied] = useState(false);
@@ -82,6 +83,10 @@ export default function TournamentsPage() {
     () => games.find((game) => (game.option_id || game.rom_name) === romName),
     [games, romName],
   );
+  const gameFilter = gameQuery.trim().toLowerCase();
+  const matchesFilter = (game) => !gameFilter || gameOptionLabel(game).toLowerCase().includes(gameFilter);
+  const shownGames = useMemo(() => games.filter(matchesFilter), [games, gameFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shownMissingGames = useMemo(() => missingGames.filter(matchesFilter), [missingGames, gameFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   const selectedLibraryGame = useMemo(
     () => libraryGames.find((game) => tournamentRomKey(game.fileName || game.path) === romName),
     [libraryGames, romName],
@@ -127,6 +132,8 @@ export default function TournamentsPage() {
         ...available.filter((game) => !game.console_system && localRomNames.has(game.rom_name)),
         ...consoleOptions,
       ];
+      const consoleMatched = new Set(consoleOptions.map((game) => game.rom_name));
+      setMissingGames(available.filter((game) => (game.console_system ? !consoleMatched.has(game.rom_name) : !localRomNames.has(game.rom_name))));
       setLibraryGames(localMameGames);
       setGames(tournamentGames);
       if (canCreateTournaments && !tournamentGames.length) {
@@ -468,30 +475,35 @@ export default function TournamentsPage() {
             <p>Choose a game and time limit. Public tournaments are listed for everyone; private tournaments require the code.</p>
             <form className="tournament-create-form" onSubmit={create}>
               <label>Name<input value={name} onChange={(event) => setName(event.target.value)} placeholder="Friday night high score" minLength={3} maxLength={120} required /></label>
-              <label>
-                Game
+              <div className="tournament-game-field">
+                <label htmlFor="tournament-game-search">Game</label>
                 <input
+                  id="tournament-game-search"
                   type="search"
-                  list="tournament-mame-games"
                   value={gameQuery}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    const normalized = value.trim().toLowerCase();
-                    const match = games.find((game) => gameOptionLabel(game).toLowerCase() === normalized || game.rom_name.toLowerCase() === normalized);
-                    setGameQuery(value);
-                    setRomName(match ? (match.option_id || match.rom_name) : '');
-                  }}
-                  placeholder={gamesLoading ? 'Loading MAME Arcade games…' : 'Type a game name or ROM name'}
+                  onChange={(event) => setGameQuery(event.target.value)}
+                  placeholder={gamesLoading ? 'Loading tournament games…' : 'Filter by game or ROM name'}
                   autoComplete="off"
-                  required
                 />
-                <datalist id="tournament-mame-games">
-                  {games.map((game) => <option key={game.option_id || game.rom_name} value={gameOptionLabel(game)} />)}
-                </datalist>
+                <div className="tournament-game-list" role="listbox" aria-label="Tournament-ready games in your library">
+                  {gamesLoading ? <p>Loading…</p> : null}
+                  {!gamesLoading && !shownGames.length ? <p>{games.length ? 'No games in your library match that filter.' : 'None of your library games are tournament-ready yet.'}</p> : null}
+                  {shownGames.map((game) => {
+                    const id = game.option_id || game.rom_name;
+                    return <button key={id} type="button" role="option" aria-selected={id === romName} className={id === romName ? 'selected' : ''} onClick={() => setRomName(id)}>{gameOptionLabel(game)}</button>;
+                  })}
+                </div>
                 <small>{selectedGame?.console_system
                   ? `${selectedGame.system} game with an automatic scoreboard. Everyone plays this ROM from your library.`
-                  : selectedGame ? `Selected from your MAME library: ${selectedGame.file_name}` : 'Choose a tournament-ready game, arcade (from your connected MAME library) or console.'}</small>
-              </label>
+                  : selectedGame ? `Selected from your MAME library: ${selectedGame.file_name}` : `${games.length.toLocaleString()} tournament-ready game${games.length === 1 ? '' : 's'} in your library. Choose one above.`}</small>
+                {missingGames.length ? (
+                  <details className="tournament-missing-games">
+                    <summary>{missingGames.length.toLocaleString()} more tournament-ready game{missingGames.length === 1 ? '' : 's'} not in your library</summary>
+                    <p>Add one of these to your library to use it in a tournament.</p>
+                    <ul>{shownMissingGames.map((game) => <li key={game.rom_name}>{game.console_system ? `${game.display_name} — ${game.system}` : `${game.display_name} — MAME Arcade [${game.rom_name}]`}</li>)}</ul>
+                  </details>
+                ) : null}
+              </div>
               <label>Duration<select value={durationHours} onChange={(event) => setDurationHours(Number(event.target.value))}><option value={1}>1 hour</option><option value={6}>6 hours</option><option value={12}>12 hours</option><option value={24}>24 hours</option><option value={72}>3 days</option><option value={168}>1 week</option></select></label>
               <label className="tournament-visibility-option">
                 <input type="checkbox" checked={!isPublic} onChange={(event) => setIsPublic(!event.target.checked)} />

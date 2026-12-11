@@ -5476,6 +5476,14 @@ ul {
 .tournament-modal-heading h2 { margin-bottom: 0; font-size: 1.75rem; }
 .tournament-modal-close { min-width: 42px; padding: .45rem .7rem; font-size: 1.4rem; line-height: 1; }
 .tournament-create-form input, .tournament-create-form select { width: 100%; }
+.tournament-game-field { display: grid; gap: 8px; }
+.tournament-game-list { display: grid; max-height: 240px; overflow-y: auto; border: 1px solid #34433e; border-radius: 8px; padding: 4px; }
+.tournament-game-list p { margin: 8px; opacity: 0.75; }
+.tournament-game-list button { text-align: left; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 8px 10px; font-weight: 500; box-shadow: none; color: inherit; }
+.tournament-game-list button:hover { background: rgba(255, 255, 255, 0.06); }
+.tournament-game-list button.selected { border-color: #f5c518; background: rgba(245, 197, 24, 0.12); }
+.tournament-missing-games summary { cursor: pointer; }
+.tournament-missing-games ul { max-height: 180px; overflow-y: auto; margin: 6px 0 0; padding-left: 18px; opacity: 0.8; }
 .tournament-create-form .tournament-visibility-option { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid #34433e; border-radius: 8px; cursor: pointer; }
 .tournament-create-form .tournament-visibility-option input { width: auto; margin-top: 4px; }
 .tournament-visibility-option span { display: grid; gap: 3px; }
