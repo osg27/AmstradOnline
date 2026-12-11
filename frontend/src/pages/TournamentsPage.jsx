@@ -8,7 +8,9 @@ import useEntitlement from '../hooks/useEntitlement';
 import { apiFetch } from '../api/client';
 import { sameScoreboardGame } from '../features/autoScores/libraryMatch';
 import { getLocalLibraryGames, readLocalLibraryFile } from '../localLibraryDb';
-import { prepareTournamentMameFile } from '../vipMameCache';
+import { downloadSourceGame, loadCachedSourceCatalogues, loadSourceCatalogues } from '../features/gameSources/sourceLibrary';
+import { unzipSync } from 'fflate';
+import { extractPrepared7zFile, prepareTournamentMameFile } from '../vipMameCache';
 import '../features/home/home.css';
 import '../features/compete/compete.css';
 import {
@@ -35,13 +37,41 @@ function gameOptionLabel(game) {
   return game.console_system ? `${game.display_name} — ${game.system}${game.libraryFile ? ` (${game.libraryFile.fileName || game.libraryFile.path.split(/[\/]/).pop()})` : ''}` : `${game.display_name} — MAME Arcade [${game.rom_name}]`;
 }
 
-const CONSOLE_ROM_PATTERN = /\.(?:nes|sfc|smc|md|gen|smd|bin|sms)$/i;
+const CONSOLE_ROM_PATTERN = /\.(?:nes|sfc|smc|md|gen|smd|bin|sms|zip|7z)$/i;
 
 function tournamentRomKey(value) {
   return String(value || '').split(/[\\/]/).pop().replace(/\.(?:zip|7z)$/i, '').toLowerCase();
 }
 
+// Games linked from a URL source live in the account's source catalogues, not
+// in the PC-folder library. Shape them like library games for matching.
+async function sourceLibraryGames() {
+  const username = localStorage.getItem('username') || '';
+  const sources = await loadSourceCatalogues(username).catch(() => loadCachedSourceCatalogues(username)).catch(() => []);
+  return (sources || []).flatMap((source) => (source.games || []).map((entry) => ({
+    id: `url-source:${source.id}:${entry.url}`, system: source.system, roomSystem: source.system,
+    title: entry.title, fileName: entry.file_name, path: entry.file_name, sourceEntry: entry,
+  })));
+}
+
+const RAW_CONSOLE_ROM = /\.(?:nes|sfc|smc|md|gen|smd|bin|sms)$/i;
+
+// Console tournaments need the bare ROM: unpack a zipped library copy first.
+async function rawConsoleRom(file) {
+  const name = file.name || '';
+  if (RAW_CONSOLE_ROM.test(name)) return file;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (/\.zip$/i.test(name)) {
+    const entry = Object.entries(unzipSync(bytes)).find(([entryName, data]) => RAW_CONSOLE_ROM.test(entryName) && data.length);
+    if (!entry) throw new Error(`${name} does not contain a console ROM.`);
+    return new File([entry[1]], entry[0].split('/').pop());
+  }
+  const extracted = await extractPrepared7zFile(bytes, ['.nes', '.sfc', '.smc', '.md', '.gen', '.smd', '.bin', '.sms']);
+  return new File([extracted.bytes], extracted.fileName.split('/').pop());
+}
+
 async function readTournamentLibraryFile(game) {
+  if (game?.sourceEntry) return downloadSourceGame(game.sourceEntry, game.roomSystem);
   if (game?.handle?.queryPermission && game.handle.requestPermission) {
     let permission = await game.handle.queryPermission({ mode: 'read' });
     if (permission !== 'granted') permission = await game.handle.requestPermission({ mode: 'read' });
@@ -111,7 +141,7 @@ export default function TournamentsPage() {
       apiFetch('/auth/tournaments/mine'),
       apiFetch('/auth/tournaments/public'),
       canCreateTournaments ? apiFetch('/auth/tournaments/games') : Promise.resolve([]),
-      canCreateTournaments ? getLocalLibraryGames() : Promise.resolve([]),
+      canCreateTournaments ? Promise.all([getLocalLibraryGames().catch(() => []), sourceLibraryGames()]).then(([local, linked]) => [...local, ...linked]) : Promise.resolve([]),
     ]).then(([myTournaments, visibleTournaments, availableGames, localGames]) => {
       setMine(Array.isArray(myTournaments) ? myTournaments : []);
       setPublicTournaments(Array.isArray(visibleTournaments) ? visibleTournaments : []);
@@ -197,17 +227,18 @@ export default function TournamentsPage() {
   async function create(event) {
     event.preventDefault();
     setBusy(true);
-    setStatus('Reading the tournament ROM from your library…');
+    setStatus('Uploading the game from your library…');
     try {
       if (!selectedGame?.console_system && !selectedLibraryGame) throw new Error(`Add ${selectedGame?.file_name || 'the selected ROM'} to your connected MAME library first.`);
-      const tournamentRom = await readTournamentLibraryFile(selectedGame?.console_system ? selectedGame.libraryFile : selectedLibraryGame);
+      const libraryRom = await readTournamentLibraryFile(selectedGame?.console_system ? selectedGame.libraryFile : selectedLibraryGame);
+      const tournamentRom = selectedGame.console_system ? await rawConsoleRom(libraryRom) : libraryRom;
       setStatus('Creating tournament…');
       const form = new FormData();
       form.append('name', name);
       form.append('rom_name', selectedGame.rom_name);
       form.append('duration_hours', String(Number(durationHours)));
       form.append('is_public', String(isPublic));
-      form.append('rom_file', tournamentRom, selectedGame.console_system ? (selectedGame.libraryFile.fileName || selectedGame.libraryFile.path.split(/[\/]/).pop()) : selectedGame.file_name);
+      form.append('rom_file', tournamentRom, selectedGame.console_system ? tournamentRom.name : selectedGame.file_name);
       const created = await apiFetch('/auth/tournaments', {
         method: 'POST',
         body: form,
@@ -493,9 +524,9 @@ export default function TournamentsPage() {
                     return <button key={id} type="button" role="option" aria-selected={id === romName} className={id === romName ? 'selected' : ''} onClick={() => setRomName(id)}>{gameOptionLabel(game)}</button>;
                   })}
                 </div>
-                <small>{selectedGame?.console_system
-                  ? `${selectedGame.system} game with an automatic scoreboard. Everyone plays this ROM from your library.`
-                  : selectedGame ? `Selected from your MAME library: ${selectedGame.file_name}` : `${games.length.toLocaleString()} tournament-ready game${games.length === 1 ? '' : 's'} in your library. Choose one above.`}</small>
+                <small>{selectedGame
+                  ? `${selectedGame.console_system ? (selectedGame.libraryFile.fileName || selectedGame.libraryFile.path.split(/[\/]/).pop()) : selectedGame.file_name} will be uploaded from your library. Everyone in the tournament plays this copy while it runs.`
+                  : `${games.length.toLocaleString()} tournament-ready game${games.length === 1 ? '' : 's'} in your library. Choose one above.`}</small>
                 {missingGames.length ? (
                   <details className="tournament-missing-games">
                     <summary>{missingGames.length.toLocaleString()} more tournament-ready game{missingGames.length === 1 ? '' : 's'} not in your library</summary>
@@ -511,7 +542,7 @@ export default function TournamentsPage() {
               </label>
               <div className="tournament-modal-actions">
                 <button type="button" className="secondary" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button>
-                <button type="submit" disabled={busy || !name.trim() || !selectedGame || (!selectedGame.console_system && !selectedLibraryGame)}>{busy ? 'Creating…' : 'Create tournament'}</button>
+                <button type="submit" disabled={busy || !name.trim() || !selectedGame || (!selectedGame.console_system && !selectedLibraryGame)}>{busy ? 'Uploading…' : 'Upload game & create'}</button>
               </div>
             </form>
           </section>
