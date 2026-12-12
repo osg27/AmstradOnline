@@ -52,6 +52,8 @@ SCORE_MULTIPLIERS = {
     "megadrive:SonicTheHedgehog3": 10,
     "megadrive:SonicAndKnuckles": 10,
     "megadrive:SonicAndKnuckles3": 10,
+    # Score RAM holds score/10; the trailing 0 on screen is drawn, not stored.
+    "megadrive:ThunderForceIV": 10,
 }
 # Other names a game is known by (regional titles); matched as a prefix of the library or file name.
 TITLE_ALIASES = {"megadrive:StreetsOfRage2": ["Bare Knuckle II"]}

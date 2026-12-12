@@ -3,6 +3,9 @@
   const CANVAS_HEIGHT = 480;
   const SOUND_FREQUENCY = 44100;
   const SAMPLING_PER_FPS = 736;
+  // The core's per-channel audio buffers hold 2048 floats. PAL games produce
+  // 882 samples per frame (44100/50), so never cap the copy at the NTSC 736.
+  const MAX_AUDIO_SAMPLES = 2048;
   const GAMEPAD_API_INDEX = 64;
   const GAMEPAD_API_STRIDE = 32;
   const NTSC_FPS = 60;
@@ -163,8 +166,8 @@
       gens._get_frame_buffer_ref(),
       CANVAS_WIDTH * CANVAS_HEIGHT * 4,
     );
-    audioL = new Float32Array(gens.HEAPF32.buffer, gens._get_web_audio_l_ref(), SAMPLING_PER_FPS);
-    audioR = new Float32Array(gens.HEAPF32.buffer, gens._get_web_audio_r_ref(), SAMPLING_PER_FPS);
+    audioL = new Float32Array(gens.HEAPF32.buffer, gens._get_web_audio_l_ref(), MAX_AUDIO_SAMPLES);
+    audioR = new Float32Array(gens.HEAPF32.buffer, gens._get_web_audio_r_ref(), MAX_AUDIO_SAMPLES);
     input = new Float32Array(gens.HEAPF32.buffer, gens._get_input_buffer_ref(), GAMEPAD_API_INDEX);
   }
 
@@ -285,7 +288,7 @@
 
       const sampleCount = gens._sound();
       if (audioContext && sampleCount > 0) {
-        const audioBuffer = audioContext.createBuffer(2, Math.min(sampleCount, SAMPLING_PER_FPS), SOUND_FREQUENCY);
+        const audioBuffer = audioContext.createBuffer(2, Math.min(sampleCount, MAX_AUDIO_SAMPLES), SOUND_FREQUENCY);
         audioBuffer.getChannelData(0).set(audioL.subarray(0, audioBuffer.length));
         audioBuffer.getChannelData(1).set(audioR.subarray(0, audioBuffer.length));
         playAudioBuffer(audioBuffer);

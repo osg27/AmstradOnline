@@ -269,3 +269,41 @@ def ensure_runtime_columns(engine):
             ),
             {"username": "OldStyleGaming"},
         )
+
+        # One-off data fixes run once each, recorded in data_fixes so a restart
+        # never applies them twice.
+        if "data_fixes" not in table_names:
+            connection.execute(text(
+                "CREATE TABLE IF NOT EXISTS data_fixes ("
+                "name VARCHAR(64) PRIMARY KEY, "
+                f"applied_at {timestamp_type} DEFAULT CURRENT_TIMESTAMP NOT NULL"
+                ")"
+            ))
+
+        def claim_data_fix(name):
+            result = connection.execute(
+                text("INSERT INTO data_fixes (name) VALUES (:name) ON CONFLICT (name) DO NOTHING"),
+                {"name": name},
+            )
+            return result.rowcount == 1
+
+        # Thunder Force IV keeps score/10 in RAM (the last 0 is drawn, not stored).
+        # Scores recorded before the x10 multiplier was added are a tenth too low.
+        if claim_data_fix("thunderforce4-score-x10"):
+            definition = {"definition_id": "megadrive:ThunderForceIV"}
+            if "auto_high_scores" in table_names:
+                connection.execute(
+                    text("UPDATE auto_high_scores SET score = score * 10 WHERE definition_id = :definition_id"),
+                    definition,
+                )
+            tournament_filter = "tournament_id IN (SELECT id FROM tournaments WHERE definition_id = :definition_id)"
+            if "tournament_scores" in table_names and "tournaments" in table_names:
+                connection.execute(
+                    text(f"UPDATE tournament_scores SET score = score * 10 WHERE {tournament_filter}"),
+                    definition,
+                )
+            if "tournament_notifications" in table_names and "tournaments" in table_names:
+                connection.execute(
+                    text(f"UPDATE tournament_notifications SET actor_score = actor_score * 10 WHERE {tournament_filter}"),
+                    definition,
+                )
