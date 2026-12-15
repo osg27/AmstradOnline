@@ -69,4 +69,9 @@ finally:
     supervisor.db.close()
     supervisor.lock_file.close()
     # This fixed path is a dedicated synthetic fixture volume, never live data.
-    shutil.rmtree(root)
+    # The root itself is a bind-mount and cannot be removed from its container.
+    for path in root.iterdir():
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
