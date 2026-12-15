@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { zipSync } from 'fflate';
-import { buildCd32Rom, CD32_ROM_HALF, findMissingCueTracks, isCd32Media, isCd32TrackOnly, selectCd32ContentFile } from './cd32';
+import { buildCd32Rom, CD32_ROM_HALF, filterStandaloneAmigaTracks, findMissingCueTracks, isCd32Media, isCd32TrackOnly, selectCd32ContentFile } from './cd32';
 
 const encoder = new TextEncoder();
 const kickstart = () => {
@@ -11,6 +11,17 @@ const kickstart = () => {
 const extended = () => new Uint8Array(CD32_ROM_HALF).fill(2);
 
 describe('CD32 media', () => {
+  it('preserves Odyssey WHDLoad graphics instead of discarding them as CD tracks', () => {
+    const files = [
+      { fileName: 'Odyssey.slave', archiveEntryName: 'Odyssey/Odyssey.slave', whdLoadArchive: true },
+      { fileName: 'TitleScreenIV.bin', archiveEntryName: 'Odyssey/data/MapGFX/TitleScreenIV.bin', whdLoadArchive: true },
+      { fileName: 'GFXBank1.Bin', archiveEntryName: 'Odyssey/data/MapGFX/GFXBank1.Bin', whdLoadArchive: true },
+    ];
+    expect(filterStandaloneAmigaTracks(files)).toEqual(files);
+    expect(filterStandaloneAmigaTracks(files.map(({ whdLoadArchive, ...item }) => item))).toHaveLength(3);
+    expect(filterStandaloneAmigaTracks([{ fileName: 'Game.adf' }, { fileName: 'Track.bin' }])).toEqual([{ fileName: 'Game.adf' }]);
+  });
+
   it('detects disc images but not floppies or lone tracks', () => {
     expect(isCd32Media([{ fileName: 'Game.cue' }, { fileName: 'Game.bin' }])).toBe(true);
     expect(isCd32Media([{ fileName: 'Game.CHD' }])).toBe(true);

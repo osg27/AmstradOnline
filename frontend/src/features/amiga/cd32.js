@@ -22,6 +22,12 @@ export function isCd32TrackOnly(fileName) {
   return hasExtension(fileName, CD32_TRACK_EXTENSIONS);
 }
 
+export function filterStandaloneAmigaTracks(files = []) {
+  // WHDLoad installs use .bin/.img files as game data, not CD tracks.
+  if (files.some((item) => item.whdLoadArchive || /\.slave$/i.test(fileNameOf(item)))) return files;
+  return files.filter((item) => !isCd32TrackOnly(fileNameOf(item)));
+}
+
 export function selectCd32ContentFile(files = []) {
   for (const extension of CD32_DISC_EXTENSIONS) {
     const match = files.find((item) => lower(fileNameOf(item)).endsWith(extension));

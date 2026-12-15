@@ -51,7 +51,7 @@ import { supportsControllerMapping } from '../utils/defaultControllerMappings';
 import { copyText } from '../utils/clipboard';
 import { AMIGA_ROM_SOURCE, isExperimentalArosEnabled, resolveAmigaRomSource } from '../features/amiga/romSource';
 import { downloadKickstarts, KICKSTART_URL_KEY } from '../features/amiga/kickstartUrl';
-import { buildCd32Rom, CD32_MEDIA_EXTENSIONS, findMissingCueTracks, isCd32Media, isCd32TrackOnly } from '../features/amiga/cd32';
+import { buildCd32Rom, CD32_MEDIA_EXTENSIONS, filterStandaloneAmigaTracks, findMissingCueTracks, isCd32Media, isCd32TrackOnly } from '../features/amiga/cd32';
 import GameRecorderControls from '../features/recording/GameRecorderControls';
 import RetroAchievementsPlay from '../components/RetroAchievementsPlay';
 import AutoScoresPlay from '../components/AutoScoresPlay';
@@ -1237,7 +1237,7 @@ export default function RoomPage() {
   }, [atari8Config]);
 
   const emulatorSrc = isPuaeAmiga
-    ? `/amiga-aga/launcher.html?model=${isAmigaAga ? 'A1200' : 'A500'}&v=2026-12-15-odyssey-1`
+    ? `/amiga-aga/launcher.html?model=${isAmigaAga ? 'A1200' : 'A500'}&v=2026-12-15-whdload-files-2`
     : isAmigaLink
     ? '/amiga/launcher.html?v=2026-12-01-background-1'
     : isAtariStLink
@@ -6940,8 +6940,8 @@ export default function RoomPage() {
         })));
       const isCd32Disc = isPuaeAmiga && !isSwapDisk && isCd32Media(loadedFiles);
       if (isPuaeAmiga && !isCd32Disc) {
-        // Track files are only meaningful next to a CUE/CCD/MDS sheet.
-        const floppyFiles = loadedFiles.filter((loadedFile) => !isCd32TrackOnly(loadedFile.fileName));
+        // Keep every WHDLoad asset; only standalone disc tracks need a sheet.
+        const floppyFiles = filterStandaloneAmigaTracks(loadedFiles);
         if (!floppyFiles.length) {
           throw new Error('CD32 track files need their .cue (or .ccd/.mds) sheet. Select the sheet and all of its track files together, or use a .chd/.iso image.');
         }
