@@ -1,0 +1,135 @@
+"""Private ZIP packaging. Never used by the normal game library."""
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import uuid
+import zipfile
+from pathlib import Path, PurePosixPath
+
+MAX_UPLOAD = 128 * 1024 * 1024
+MAX_EXPANDED = 512 * 1024 * 1024
+MAX_FILES = 4096
+KEY = re.compile(r'^[a-f0-9]{32}$')
+
+
+def private_root(path):
+    root = Path(path).resolve()
+    # Absolute deployment-owned roots only; not repository/public/API storage.
+    if not Path(path).is_absolute() or any(p.lower() in {
+        'public', 'dist', 'library_media', 'tournaments', 'link-games', '.git',
+    } for p in root.parts):
+        raise ValueError('A dedicated private storage root is required')
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(root, 0o700)
+    return root
+
+
+def safe_relative(name):
+    if not isinstance(name, str) or not name or '\\' in name or ':' in name or '\0' in name:
+        raise ValueError('Unsafe archive path')
+    parts = name.rstrip('/').split('/')
+    if name.startswith('/') or any(p in ('', '.', '..') for p in parts):
+        raise ValueError('Unsafe archive path')
+    if len(name) > 512 or len(parts) > 20:
+        raise ValueError('Archive path is too long')
+    if any(p.lower().startswith('.osg-') for p in parts):
+        raise ValueError('Reserved archive path')
+    return PurePosixPath(*parts).as_posix()
+
+
+def package_zip(source, root_path, entrypoint, extensions):
+    """Never extractall: enforce bounded regular files and relative dependencies."""
+    root = private_root(root_path)
+    key = uuid.uuid4().hex
+    temporary = root / ('.upload-' + key)
+    destination = root / key
+    temporary.mkdir(mode=0o700)
+    try:
+        source.seek(0, 2)
+        if source.tell() > MAX_UPLOAD:
+            raise ValueError('Upload exceeds 128 MiB')
+        source.seek(0)
+        entrypoint = safe_relative(entrypoint)
+        with zipfile.ZipFile(source) as archive:
+            members = archive.infolist()
+            if not members or len(members) > MAX_FILES:
+                raise ValueError('Invalid archive file count')
+            total = 0
+            seen = set()
+            for info in members:
+                name = safe_relative(info.filename)
+                if Path(name).suffix.lower() in ('.so', '.dll', '.dylib'):
+                    raise ValueError('Executable emulator libraries cannot be uploaded')
+                mode = info.external_attr >> 16
+                if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR) or info.flag_bits & 1:
+                    raise ValueError('Links, special files and encrypted ZIPs are forbidden')
+                if name.casefold() in seen:
+                    raise ValueError('Duplicate archive path')
+                seen.add(name.casefold())
+                total += info.file_size
+                if total > MAX_EXPANDED or info.file_size > MAX_EXPANDED or info.file_size > max(1, info.compress_size) * 200:
+                    raise ValueError('Archive expansion limit exceeded')
+                path = temporary / name
+                if info.is_dir():
+                    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    continue
+                # Content can contain native-looking bytes as ROMs. Cores are
+                # always chosen from operator-owned storage, never from here.
+                path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                with archive.open(info) as incoming, path.open('xb') as outgoing:
+                    copied = 0
+                    while chunk := incoming.read(65536):
+                        copied += len(chunk)
+                        if copied > info.file_size:
+                            raise ValueError('Invalid expanded size')
+                        outgoing.write(chunk)
+                os.chmod(path, 0o600)
+        content = temporary / entrypoint
+        if not content.is_file() or content.suffix.lower().lstrip('.') not in extensions:
+            raise ValueError('Select a supported entrypoint inside the ZIP')
+        # Validate all playlist/track dependencies. No host/absolute references.
+        for path in temporary.rglob('*'):
+            if path.suffix.lower() not in ('.cue', '.m3u'):
+                continue
+            if path.stat().st_size > 65536:
+                raise ValueError('Oversized media descriptor')
+            lines = path.read_text(encoding='utf-8-sig').splitlines()
+            references = ([m.group(1) or m.group(2) for line in lines
+                           if (m := re.match(r'\s*FILE\s+(?:"([^"]+)"|(\S+))', line, re.I))]
+                          if path.suffix.lower() == '.cue' else
+                          [line.strip() for line in lines if line.strip() and not line.lstrip().startswith('#')])
+            for ref in references:
+                dependency = path.parent / safe_relative(ref)
+                if not dependency.is_file():
+                    raise ValueError('Missing media dependency')
+        digest = hashlib.sha256()
+        for path in sorted(temporary.rglob('*')):
+            if path.is_file():
+                digest.update(path.relative_to(temporary).as_posix().encode() + b'\0')
+                with path.open('rb') as handle:
+                    for chunk in iter(lambda: handle.read(65536), b''):
+                        digest.update(chunk)
+        (temporary / '.osg-manifest.json').write_text(json.dumps({'entrypoint': entrypoint, 'sha256': digest.hexdigest()}))
+        for path in temporary.rglob('*'):
+            os.chmod(path, 0o555 if path.is_dir() else 0o444)
+        os.chmod(temporary, 0o555)
+        temporary.rename(destination)
+        return {'key': key, 'sha256': digest.hexdigest(), 'bytes': total, 'entrypoint': entrypoint}
+    except Exception:
+        shutil.rmtree(temporary, ignore_errors=True)
+        raise
+
+
+def asset_path(root_path, key):
+    if not KEY.fullmatch(key):
+        raise ValueError('Invalid content key')
+    root = private_root(root_path)
+    if (root / key).is_symlink():
+        raise ValueError('Invalid private asset')
+    path = (root / key).resolve(strict=True)
+    if path.parent != root or not path.is_dir():
+        raise ValueError('Invalid private asset')
+    return path

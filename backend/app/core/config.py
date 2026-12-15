@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = "info@oldstylegaming.co.uk"
     SMTP_FROM_NAME: str = "Old Style Gaming"
     RETROACHIEVEMENTS_API_KEY: SecretStr = SecretStr("")
+    DEVELOPER_SHOWCASE_ENABLED: bool = False
+    PROTECTED_WORKER_URL: str = ''
+    PROTECTED_WORKER_TOKEN: SecretStr = SecretStr('')
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.admin import router as admin_router
+from app.api.routes.developer_showcase import router as developer_showcase_router
 from app.api.routes.amiga_scores import router as amiga_scores_router
 from app.api.routes.auto_scores import admin_router as auto_scores_admin_router, global_router as auto_scores_global_router, router as auto_scores_router
 from app.api.routes.auth import router as auth_router
@@ -60,6 +61,7 @@ app.include_router(profile_router)
 app.include_router(retroachievements_play_router)
 app.include_router(retroachievements_mame_preview_router)
 app.include_router(admin_router)
+app.include_router(developer_showcase_router)
 app.include_router(scores_router)
 app.include_router(social_router)
 app.include_router(tournaments_router)
