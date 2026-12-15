@@ -1,0 +1,37 @@
+# Separate opt-in stack. Never included by the normal site's compose/deploy script.
+services:
+  worker:
+    build:
+      context: ..
+      dockerfile: protected-streaming/Dockerfile.worker
+    profiles: [protected]
+    restart: unless-stopped
+    read_only: true
+    ports: ["127.0.0.1:8091:8091"]
+    environment:
+      PROTECTED_WORKER_TOKEN: ${PROTECTED_WORKER_TOKEN:?Set a dedicated random secret}
+      PROTECTED_ASSET_ROOT: /var/lib/osg-protected/assets
+      PROTECTED_STATE_ROOT: /var/lib/osg-protected/state
+      PROTECTED_CORE_ROOT: /var/lib/osg-protected/cores
+      PROTECTED_BIOS_ROOT: /var/lib/osg-protected/bios
+      PROTECTED_CORE_MANIFEST: /etc/osg-protected/cores.json
+      PROTECTED_MAX_SESSIONS: "1"
+      PROTECTED_ISOLATION_ATTESTED: ${PROTECTED_ISOLATION_ATTESTED:-0}
+      PROTECTED_TURN_URI: ${PROTECTED_TURN_URI:-}
+      PROTECTED_VIDEO_QUALITY: ${PROTECTED_VIDEO_QUALITY:-480p}
+      PROTECTED_VIDEO_CODEC: ${PROTECTED_VIDEO_CODEC:-h264}
+      PROTECTED_VIDEO_KBPS: ${PROTECTED_VIDEO_KBPS:-2500}
+    volumes:
+      # Same absolute path on host/controller: child containers bind host paths.
+      - /var/lib/osg-protected:/var/lib/osg-protected
+      - /etc/osg-protected:/etc/osg-protected:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    tmpfs: ["/tmp:noexec,nosuid,nodev,size=16m"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    # Controller creates private, read-only content and session FIFOs for UID 65532.
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE]
+    mem_limit: 256m
+    pids_limit: 128
+    logging:
+      driver: none

@@ -20,6 +20,9 @@ import TournamentsPage from './pages/TournamentsPage';
 import ProfilePage from './pages/ProfilePage';
 import MameAchievementsPreviewPage from './pages/MameAchievementsPreviewPage';
 import TournamentNotifications from './components/TournamentNotifications';
+import DeveloperPortal from './features/developerShowcase/DeveloperPortal';
+import Showcase from './features/developerShowcase/Showcase';
+import RemotePlayer from './features/developerShowcase/RemotePlayer';
 
 function PrivateRoute({ children }) {
   const token = localStorage.getItem('token');
@@ -57,6 +60,11 @@ function PrivateRoute({ children }) {
 export default function App() {
   return (
     <Routes>
+      {import.meta.env.VITE_DEVELOPER_SHOWCASE_ENABLED === '1' && <>
+        <Route path="/showcase" element={<Showcase />} />
+        <Route path="/developers" element={<PrivateRoute><DeveloperPortal /></PrivateRoute>} />
+        <Route path="/developer-play/:sessionId" element={<PrivateRoute><RemotePlayer /></PrivateRoute>} />
+      </>}
       <Route path="/experiments/mame-retroachievements" element={<PrivateRoute><MameAchievementsPreviewPage /></PrivateRoute>} />
       <Route path="/" element={localStorage.getItem('token') ? <Navigate to="/lobby" replace /> : <LandingPage />} />
       <Route path="/login" element={<LoginPage />} />

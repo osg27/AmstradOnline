@@ -1,0 +1,14 @@
+FROM debian:bookworm-slim AS build
+RUN apt-get update && apt-get install -y --no-install-recommends cmake gcc libc6-dev make python3 && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY protected-streaming/native /src
+RUN cmake /src -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON && cmake --build . -j2
+
+FROM build AS test
+COPY protected-streaming/tests/native_smoke.py /test.py
+RUN python3 /test.py /build/osg-runner /build/osg_test_libretro.so && OSG_TEST_HZ=50 python3 /test.py /build/osg-runner /build/osg_test_libretro.so
+
+FROM gcr.io/distroless/base-debian12:nonroot
+COPY --from=build /build/osg-runner /usr/local/bin/osg-runner
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/osg-runner"]
