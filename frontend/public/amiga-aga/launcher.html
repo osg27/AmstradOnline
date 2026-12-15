@@ -187,6 +187,25 @@
             return { path, fileName: entry.fileName };
           });
           pendingContentPath = paths.find((entry) => /\.slave$/i.test(entry.fileName))?.path || paths[0].path;
+
+          // Odyssey 1.3 uses OSEmu and normally starts through its Workbench
+          // icon. Give its relative file reads an explicit data directory when
+          // launching the extracted ZIP from the browser's mounted filesystem.
+          const odysseySlave = paths.find((entry) => /\/Odyssey\.slave$/i.test(entry.path));
+          if (odysseySlave) {
+            const gameDir = odysseySlave.path.slice(0, odysseySlave.path.lastIndexOf("/"));
+            const hasOdysseyData = paths.some((entry) => (
+              entry.path.toLowerCase() === `${gameDir}/data/mapgfx/titlescreeniv.bin`.toLowerCase()
+            ));
+            const hasOSEmu = paths.some((entry) => (
+              entry.path.toLowerCase() === `${gameDir}/data/osemu.400`.toLowerCase()
+            ));
+            if (hasOdysseyData && hasOSEmu && !paths.some((entry) => entry.path.toLowerCase() === `${gameDir}/load`.toLowerCase())) {
+              writeRuntimeFile(`${gameDir}/load`, encoder.encode(
+                'CD "DH0:data"\nC:WHDLoad SLAVE="DH0:Odyssey.slave" DATA="DH0:data" PRELOAD\n',
+              ));
+            }
+          }
         }
 
         if (pendingCdFiles.length) {
