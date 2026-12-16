@@ -12,6 +12,10 @@ describe('simple developer upload flow', () => {
     expect(source).toContain(': "Play"');
   });
   it('blocks doomed uploads and skips session requests when the worker is offline', () => {
+    expect(source).toContain('<fieldset disabled={busy}>');
+    expect(source).not.toContain('<fieldset disabled={busy ||');
+    expect(source).toContain('Connection status: {health.message');
+    expect(source).toContain('Check connection again');
     expect(source).toContain('me.admin && !health?.reachable');
     expect(source).toContain('if (status.reachable)');
     expect(source).toContain('Game testing is not ready on this server yet.');
