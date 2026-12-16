@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { API_BASE_URL, apiFetch } from '../../api/client';
+import AppShell from '../../components/AppShell';
 import './showcase.css';
 import { buildRtcConfig } from '../../utils/webrtc';
 
@@ -20,17 +21,43 @@ export function retroKey(code) {
 }
 const PAD_MAP = [8, 0, 9, 1, 10, 11, 12, 13, 2, 3, 14, 15, 4, 5, 6, 7];
 
+const LIVE = ['starting', 'connecting', 'waiting', 'playing', 'reconnecting'];
+const ENDED = ['closed', 'expired', 'failed'];
+const PHASE_TEXT = {
+  starting: 'Starting emulator…',
+  connecting: 'Connecting to streaming service…',
+  waiting: 'Waiting for gameplay…',
+  reconnecting: 'Connection interrupted, reconnecting…',
+};
+const FAIL_TEXT = {
+  emulator_failed: 'The emulator could not load this game. Check that the right system is selected.',
+  emulator_exited: 'The emulator stopped unexpectedly.',
+  emulator_no_video: 'The emulator started but never produced a picture.',
+  browser_did_not_connect: 'Your browser could not connect to the streaming service. A firewall or VPN may be blocking it.',
+  no_gameplay_frames: 'Connected, but no video arrived. Your demo time was not used.',
+  stream_failed: 'The video stream failed.',
+  emulator_stalled: 'The emulator stopped responding.',
+  media_failed: 'The streaming service stopped responding.',
+  connection_lost: 'Your connection to the game was lost.',
+  idle: 'The session ended because of inactivity.',
+};
+export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 export default function RemotePlayer() {
   const { sessionId } = useParams();
+  const stage = useRef(null);
   const video = useRef(null);
   const connection = useRef(null);
   const controls = useRef(null);
   const reliable = useRef(null);
   const [state, setState] = useState(null);
   const [error, setError] = useState('');
-  const [active, setActive] = useState(false);
   const [captured, setCaptured] = useState(false);
-  const [playbackBlocked, setPlaybackBlocked] = useState(false);
+  const [soundBlocked, setSoundBlocked] = useState(false);
+  const [volume, setVolume] = useState(0.8);
+  const [muted, setMuted] = useState(false);
+  const [peerInfo, setPeerInfo] = useState({});
+  const [fullscreen, setFullscreen] = useState(false);
   const capturedRef = useRef(false);
   const held = useRef(new Set());
 
@@ -40,17 +67,17 @@ export default function RemotePlayer() {
     const poll = async () => {
       try {
         const next = await apiFetch(endpoint(sessionId));
-        if (!disposed) setState(next);
-        if (['expired', 'closed', 'failed'].includes(next.status)) {
+        if (disposed) return;
+        setState(next);
+        if (ENDED.includes(next.status)) {
           stopped = true;
           connection.current?.close();
           if (video.current) video.current.srcObject = null;
           capturedRef.current = false;
-          if (!disposed) setCaptured(false);
+          setCaptured(false);
         }
       } catch (e) {
-        if (!disposed) setError(e.message);
-        connection.current?.close();
+        if (!disposed) { setError(e.message); stopped = true; connection.current?.close(); }
       }
     };
     poll();
@@ -64,15 +91,47 @@ export default function RemotePlayer() {
     };
   }, [sessionId]);
 
+  // Start the browser connection only once the emulator is producing frames, so
+  // the stream never negotiates against an emulator that failed to start.
   useEffect(() => {
-    if (state?.id && !connection.current && !['expired', 'closed', 'failed'].includes(state.status)) connect();
-  }, [state?.id]);
+    if (state && !connection.current && ['connecting', 'waiting', 'playing'].includes(state.status)) connect();
+  }, [state?.status]);
+
+  useEffect(() => {
+    if (video.current) { video.current.volume = volume; video.current.muted = muted; }
+  }, [volume, muted]);
+
+  useEffect(() => {
+    const change = () => setFullscreen(document.fullscreenElement === stage.current);
+    document.addEventListener('fullscreenchange', change);
+    return () => document.removeEventListener('fullscreenchange', change);
+  }, []);
+
+  // Browser-side receive statistics, shown to administrators for diagnosis.
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      const peer = connection.current;
+      if (!peer) return;
+      const info = { connection: peer.connectionState, ice: peer.iceConnectionState };
+      try {
+        (await peer.getStats()).forEach(report => {
+          if (report.type === 'inbound-rtp' && report.kind === 'video') {
+            info.videoBytes = report.bytesReceived; info.videoFrames = report.framesDecoded; info.fps = report.framesPerSecond;
+          }
+          if (report.type === 'inbound-rtp' && report.kind === 'audio') info.audioBytes = report.bytesReceived;
+        });
+      } catch { /* closed */ }
+      setPeerInfo(info);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const send = (message, ordered = false) => {
     const channel = ordered ? reliable.current : controls.current;
     if (channel?.readyState === 'open' && channel.bufferedAmount < 4096) channel.send(JSON.stringify(message));
   };
   const release = () => { held.current.clear(); send({ type: 'release' }, true); capturedRef.current = false; setCaptured(false); };
+  const capture = () => { capturedRef.current = true; setCaptured(true); stage.current?.focus(); };
 
   useEffect(() => {
     const down = (event) => {
@@ -120,14 +179,18 @@ export default function RemotePlayer() {
 
   async function connect() {
     if (connection.current) return;
-    setActive(true); setError('');
+    setError('');
     const peer = new RTCPeerConnection({ ...buildRtcConfig(), bundlePolicy: 'max-bundle' });
     connection.current = peer;
-    const stream = new MediaStream();
-    video.current.srcObject = stream;
-    peer.ontrack = ({ track }) => { stream.addTrack(track); video.current?.play().catch(() => setPlaybackBlocked(true)); };
-    peer.onconnectionstatechange = () => {
-      if (peer.connectionState === 'failed') setError('The protected stream disconnected. Return to the showcase to retry.');
+    const media = new MediaStream();
+    video.current.srcObject = media;
+    peer.ontrack = ({ track }) => {
+      media.addTrack(track);
+      video.current?.play().catch(() => {
+        // Autoplay with sound refused: start muted and offer an unmute button.
+        if (video.current) { video.current.muted = true; video.current.play().catch(() => {}); }
+        setSoundBlocked(true);
+      });
     };
     controls.current = peer.createDataChannel('controls', { ordered: false, maxRetransmits: 0 });
     reliable.current = peer.createDataChannel('keys', { ordered: true });
@@ -137,7 +200,7 @@ export default function RemotePlayer() {
       await peer.setLocalDescription(await peer.createOffer());
       await new Promise((resolve, reject) => {
         if (peer.iceGatheringState === 'complete') { resolve(); return; }
-        const timeout = setTimeout(() => reject(new Error('Connection preparation timed out')), 15000);
+        const timeout = setTimeout(() => reject(new Error('Could not prepare the connection (network or TURN problem)')), 15000);
         peer.onicegatheringstatechange = () => {
           if (peer.iceGatheringState === 'complete') { clearTimeout(timeout); resolve(); }
         };
@@ -146,37 +209,65 @@ export default function RemotePlayer() {
         method: 'POST', body: JSON.stringify({ type: 'offer', sdp: peer.localDescription.sdp }),
       });
       await peer.setRemoteDescription(answer);
-      capturedRef.current = true;
-      setCaptured(true);
-      video.current?.focus();
+      capture();
     } catch (e) {
       setError(e.message); peer.close();
       await apiFetch(endpoint(sessionId), { method: 'DELETE' }).catch(() => {});
     }
   }
-  const ended = state && ['closed', 'expired', 'failed'].includes(state.status);
-  return <main className="developer-shell">
-    <nav><Link to="/developers/showcase">← Developer Showcase</Link><Link to="/developers">Developer Portal</Link></nav>
-    <h1>{state?.game?.title || 'Protected player'}</h1>
-    <p>{state?.status || 'Connecting'} {state?.remaining_seconds != null && ` · ${state.remaining_seconds}s remaining`}</p>
-    <div className="developer-screen">
-      <video ref={video} autoPlay playsInline tabIndex={0}
-        onClick={() => { if (active && !ended) { capturedRef.current = true; setCaptured(true); video.current?.focus(); video.current?.play().catch(() => {}); } }}
+
+  const unmute = () => { setMuted(false); if (video.current) { video.current.muted = false; video.current.play().catch(() => {}); } setSoundBlocked(false); };
+  const toggleFullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : stage.current?.requestFullscreen?.());
+  const status = state?.status;
+  const ended = status && ENDED.includes(status);
+  const title = state?.game?.title || 'Loading game…';
+  const admin = Boolean(state?.diagnostics);
+  const overlay = !state ? 'Loading…' : PHASE_TEXT[status];
+  const failure = status === 'failed' ? (FAIL_TEXT[state.reason] || 'The game could not be started.') : status === 'closed' && state.reason ? FAIL_TEXT[state.reason] : '';
+  return <AppShell><div className="developer-shell dev-player">
+    <div className="dev-player-head">
+      <div><Link to="/developers" className="dev-back">← Developer Portal</Link><h1>{title}</h1></div>
+      <div className="dev-player-badges">
+        {state?.preview && <span className="dev-pill">Admin preview · no time limit</span>}
+        {status === 'playing' && state.remaining_seconds != null && <span className={`dev-pill dev-timer${state.remaining_seconds <= 30 ? ' low' : ''}`}>Demo {clock(state.remaining_seconds)}</span>}
+        {status === 'playing' && state.remaining_seconds == null && !state.preview && <span className="dev-pill">Unlimited play</span>}
+        <span className={`dev-pill dev-state-${status || 'loading'}`}>{status === 'playing' ? 'Live' : ended ? 'Ended' : 'Connecting'}</span>
+      </div>
+    </div>
+    <div className="dev-stage" ref={stage} tabIndex={0} data-fullscreen={fullscreen}>
+      <video ref={video} autoPlay playsInline
+        onClick={() => { if (!ended) { capture(); video.current?.play().catch(() => {}); } }}
         onContextMenu={(event) => event.preventDefault()}
         onMouseMove={(event) => { if (capturedRef.current) send({ type: 'mouse', x: Math.round(Math.max(-2048, Math.min(2048, event.movementX))), y: Math.round(Math.max(-2048, Math.min(2048, event.movementY))), buttons: ((event.buttons & 1) | (event.buttons & 2) | (event.buttons & 4)) }); }}
         onMouseDown={(event) => { if (capturedRef.current) send({ type: 'mouse', x: 0, y: 0, buttons: event.buttons & 7 }, true); }}
         onMouseUp={(event) => { if (capturedRef.current) send({ type: 'mouse', x: 0, y: 0, buttons: event.buttons & 7 }, true); }} />
-      {!active && !ended && <button className="developer-start" onClick={connect}>Start video and audio</button>}
-      {playbackBlocked && !ended && <button className="developer-start" onClick={() => video.current?.play().then(() => setPlaybackBlocked(false)).catch(() => {})}>Enable video and sound</button>}
+      {!ended && status !== 'playing' && <div className="dev-overlay"><div className="dev-spinner" /><p>{overlay}</p></div>}
+      {status === 'reconnecting' && <div className="dev-overlay"><div className="dev-spinner" /><p>{PHASE_TEXT.reconnecting}</p></div>}
+      {soundBlocked && !ended && <button className="dev-sound" onClick={unmute}>🔈 Click to enable sound</button>}
+      {ended && status !== 'expired' && <div className="dev-overlay"><p className="dev-fail">{failure || 'Session ended.'}</p>
+        <Link className="button-like" to="/developers">Back to Developer Portal</Link></div>}
     </div>
-    <p>{captured ? 'Keyboard, mouse and gamepads are active.' : 'Click the video to activate controls.'}</p>
-    <div className="developer-actions"><button onClick={release}>Release controls</button><button onClick={() => video.current?.requestFullscreen?.()}>Full screen</button>
-      <label>Disk<select defaultValue="0" onChange={event => send({ type: 'disk', index: Number(event.target.value) }, true)}>{Array.from({ length: 16 }, (_, index) => <option key={index} value={index}>{index + 1}</option>)}</select></label>
-      <button onClick={() => apiFetch(endpoint(sessionId), { method: 'DELETE' }).then(setState).catch(e => setError(e.message))}>End session</button></div>
-    {error && <p role="alert">{error}</p>}
-    {state?.status === 'expired' && <div className="developer-modal" role="dialog" aria-modal="true" aria-labelledby="demo-ended"><section>
-      <h2 id="demo-ended">Your demo has ended</h2><p>Continue with the full game from its developer.</p>
-      {state.game.purchase_url && <a className="developer-button" href={state.game.purchase_url} target="_blank" rel="noopener noreferrer">Visit purchase page</a>}
-      <Link to="/developers/showcase">Back to Showcase</Link></section></div>}
-  </main>;
+    <div className="dev-bar">
+      <span className="dev-hint">{captured ? 'Controls active: keyboard, mouse and gamepad' : 'Click the game to activate controls'}</span>
+      <div className="dev-bar-actions">
+        <label className="dev-volume" title="Volume">
+          <button type="button" className="secondary" onClick={() => setMuted(m => !m)}>{muted || volume === 0 ? '🔇' : '🔊'}</button>
+          <input type="range" min="0" max="1" step="0.05" value={muted ? 0 : volume} aria-label="Volume"
+            onChange={event => { setMuted(false); setVolume(Number(event.target.value)); }} />
+        </label>
+        {state?.disks > 1 && <label>Disk <select defaultValue="0" onChange={event => send({ type: 'disk', index: Number(event.target.value) }, true)}>
+          {Array.from({ length: Math.min(state.disks, 16) }, (_, index) => <option key={index} value={index}>{index + 1}</option>)}</select></label>}
+        <button type="button" className="secondary" onClick={release}>Release controls</button>
+        <button type="button" className="secondary" onClick={toggleFullscreen}>{fullscreen ? 'Exit full screen' : 'Full screen'}</button>
+        <button type="button" className="danger" disabled={ended} onClick={() => apiFetch(endpoint(sessionId), { method: 'DELETE' }).then(setState).catch(e => setError(e.message))}>End session</button>
+      </div>
+    </div>
+    {error && <p role="alert" className="dev-error">{error}</p>}
+    {admin && <details className="dev-diag"><summary>Diagnostics (administrators)</summary>
+      <pre>{JSON.stringify({ server: state.diagnostics, reason: state.reason, browser: peerInfo }, null, 2)}</pre></details>}
+    {status === 'expired' && <div className="osg-dialog-scrim" role="presentation"><div className="osg-dialog" role="dialog" aria-modal="true" aria-labelledby="demo-ended">
+      <h2 id="demo-ended">Your demo has ended</h2><p>Enjoyed {title}? Continue with the full game from its developer.</p>
+      {state.game.purchase_url && <a className="button-like" href={state.game.purchase_url} target="_blank" rel="noopener noreferrer">Get the full game</a>}
+      <Link to="/developers/showcase">Back to Showcase</Link><Link to="/developers">Developer Portal</Link></div></div>}
+  </div></AppShell>;
 }

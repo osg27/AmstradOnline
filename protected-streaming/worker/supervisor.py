@@ -15,6 +15,21 @@ from app.protected.storage import asset_path, KEY
 
 MAP_SIZE = 64 + 1024 * 1024 * 4 + 262144 * 2
 LABEL = 'osg.protected=1'
+# Session states reported to the player:
+#   starting     emulator process launching / loading the game
+#   connecting   emulator is producing frames, waiting for the browser's offer
+#   waiting      browser connected, waiting for proven video packets
+#   playing      gameplay confirmed server-side; the demo timer runs from here
+#   reconnecting browser link dropped after play began (timer keeps running)
+#   expired / failed / closed   terminal
+STARTUP_TIMEOUT = 75      # seconds from launch to confirmed gameplay
+RECONNECT_GRACE = 12      # seconds a dropped browser link may recover
+STALL_LIMIT = 12          # seconds without new emulator frames while playing
+IDLE_LIMIT = 180          # seconds without any player input
+GATE_FRAMES = 30          # emulator frames and encoded video packets required
+GATE_PACKETS = 10
+FAIL_REASON = {'starting': 'emulator_no_video', 'connecting': 'browser_did_not_connect',
+               'waiting': 'no_gameplay_frames'}
 
 
 class Supervisor:
@@ -28,6 +43,11 @@ class Supervisor:
         self.stopped = threading.Event()
         self.db = sqlite3.connect(self.root / 'sessions.sqlite', check_same_thread=False)
         self.db.execute('CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, status TEXT NOT NULL, expires REAL, started REAL NOT NULL)')
+        for column in ('reason TEXT', 'detail TEXT', 'preview INTEGER'):
+            try:
+                self.db.execute('ALTER TABLE sessions ADD COLUMN ' + column)
+            except sqlite3.OperationalError:
+                pass  # already migrated
         # Recovery is fail closed: never resume a game after supervisor restart.
         self.recover()
         threading.Thread(target=self.monitor, daemon=True).start()
@@ -114,11 +134,15 @@ class Supervisor:
             started = time.time()
             # Startup has its own non-renewable deadline; demo starts on server
             # WebRTC connected state. Unlimited still has startup/idle cleanup.
-            self.db.execute('INSERT INTO sessions VALUES (?,?,?,?)', (sid, 'starting', None, started))
+            self.db.execute('INSERT INTO sessions (id,status,expires,started) VALUES (?,?,?,?)', (sid, 'starting', None, started))
             self.db.commit()
             entry = {'runtime': runtime, 'started': time.monotonic(), 'demo': duration,
                      'expiry': None, 'offered': False, 'media': None, 'connected': False,
+                     'phase': 'starting', 'diag': {}, 'playing': False, 'preview': bool(request.get('preview')),
+                     'last_frames': 0, 'frames_at': time.monotonic(), 'lost_at': None,
                      'ipc_lock': threading.Lock()}
+            self.db.execute('UPDATE sessions SET preview=? WHERE id=?', (int(entry['preview']), sid))
+            self.db.commit()
             self.active[sid] = entry
             try:
                 self.launch(sid, entry, content, build, manifest)
@@ -211,13 +235,32 @@ class Supervisor:
 
     def status(self, sid):
         with self.lock:
-            row = self.db.execute('SELECT status,expires,started FROM sessions WHERE id=?', (sid,)).fetchone()
+            row = self.db.execute('SELECT status,expires,started,reason,detail,preview FROM sessions WHERE id=?', (sid,)).fetchone()
             if not row:
                 raise KeyError(sid)
-            status, expiry, _ = row
+            status, expiry, _, reason, detail, preview = row
             entry = self.active.get(sid)
             remaining = max(0, int(entry['expiry'] - time.monotonic())) if entry and entry['expiry'] else None
-            return {'id': sid, 'status': status, 'expires_at': expiry, 'remaining_seconds': remaining}
+            if entry:
+                status, diagnostics, preview = entry['phase'], entry['diag'], entry['preview']
+            else:
+                try:
+                    diagnostics = json.loads(detail) if detail else {}
+                except ValueError:
+                    diagnostics = {}
+            return {'id': sid, 'status': status, 'expires_at': expiry, 'remaining_seconds': remaining,
+                    'reason': reason, 'preview': bool(preview), 'disks': diagnostics.get('disks', 0),
+                    'diagnostics': diagnostics}
+
+    def runner_alive(self, sid):
+        """Overridden by the native supervisor. Returns (alive, detail)."""
+        return True, ''
+
+    def set_phase(self, sid, entry, phase):
+        if entry['phase'] != phase:
+            entry['phase'] = phase
+            self.db.execute('UPDATE sessions SET status=? WHERE id=?', (phase, sid))
+            self.db.commit()
 
     def cleanup(self, sid):
         # Never release admission until both containers are removed.
@@ -226,10 +269,11 @@ class Supervisor:
             if result.returncode and self.docker('ps', '-aq', '--filter', 'name=^/' + prefix + sid + '$').stdout.strip():
                 raise RuntimeError('Container cleanup incomplete')
 
-    def stop(self, sid, status='closed'):
+    def stop(self, sid, status='closed', reason=None):
         with self.lock:
             entry = self.active.get(sid)
             if entry:
+                entry['phase'] = status
                 self.cleanup(sid)
                 process = entry['media']
                 if process:
@@ -240,7 +284,8 @@ class Supervisor:
                         process.wait(timeout=3)
                 shutil.rmtree(entry['runtime'])
                 del self.active[sid]
-                self.db.execute('UPDATE sessions SET status=? WHERE id=?', (status, sid))
+                self.db.execute('UPDATE sessions SET status=?,reason=?,detail=? WHERE id=?',
+                                (status, reason, json.dumps(entry['diag']), sid))
                 self.db.commit()
             return self.status(sid)
 
@@ -249,45 +294,84 @@ class Supervisor:
             with self.lock:
                 for sid, entry in list(self.active.items()):
                     try:
-                        now = time.monotonic()
-                        if entry['expiry'] is not None and now >= entry['expiry']:
-                            self.stop(sid, 'expired')
-                            continue
-                        # A read-only bind in each container observes this same
-                        # inode. Neither sandbox can extend its own lease.
-                        lease = min(now + 10, entry['expiry']) if entry['expiry'] else now + 10
-                        with (entry['runtime'] / 'lease').open('r+') as handle:
-                            handle.write(f'{lease:.6f}'.ljust(40))
-                            handle.truncate()
-                        if not entry['connected'] and now - entry['started'] > 60:
-                            self.stop(sid, 'closed')
-                            continue
-                        if not entry['ipc_lock'].acquire(blocking=False):
-                            continue
-                        try:
-                            state = self.exchange(entry, {'type': 'status'}, timeout=3)
-                        finally:
-                            entry['ipc_lock'].release()
-                        if state.get('connected'):
-                            if not entry['connected']:
-                                entry['connected'] = True
-                                entry['expiry'] = now + entry['demo'] if entry['demo'] is not None else None
-                                expiry = time.time() + entry['demo'] if entry['demo'] is not None else None
-                                self.db.execute("UPDATE sessions SET status='running',expires=? WHERE id=?", (expiry, sid))
-                                self.db.commit()
-                            entry['last_connected'] = now
-                        elif entry['connected'] and now - entry.get('last_connected', now) > 10:
-                            self.stop(sid)
-                            continue
-                        if state.get('idle_seconds', 0) > 90:
-                            self.stop(sid)
+                        self.tick(sid, entry)
                     except Exception:
                         try:
-                            self.stop(sid, 'failed')
+                            self.stop(sid, 'failed', 'monitor_error')
                         except Exception:
                             # Retain reservation and retry; never admit another
                             # player when cleanup cannot be confirmed.
                             pass
+
+    def tick(self, sid, entry):
+        now = time.monotonic()
+        if entry['expiry'] is not None and now >= entry['expiry']:
+            self.stop(sid, 'expired', 'demo_expired')
+            return
+        # A read-only bind in each container observes this same inode. Neither
+        # sandbox can extend its own lease.
+        lease = min(now + 10, entry['expiry']) if entry['expiry'] else now + 10
+        with (entry['runtime'] / 'lease').open('r+') as handle:
+            handle.write(f'{lease:.6f}'.ljust(40))
+            handle.truncate()
+        if not entry['ipc_lock'].acquire(blocking=False):
+            return  # offer negotiation in progress
+        try:
+            state = self.exchange(entry, {'type': 'status'}, timeout=3)
+        except Exception:
+            entry['diag'] = {**entry['diag'], 'media_unreachable': True}
+            self.stop(sid, 'failed', 'media_failed')
+            return
+        finally:
+            entry['ipc_lock'].release()
+        alive, exit_detail = self.runner_alive(sid)
+        state['runner_alive'] = alive
+        if exit_detail:
+            state['runner_exit'] = exit_detail
+        entry['diag'] = state
+        if state.get('runner_error') or not alive:
+            self.stop(sid, 'failed', 'emulator_failed' if state.get('runner_error') or state.get('runner_stage', 0) < 6 else 'emulator_exited')
+            return
+        if state.get('failed'):
+            self.stop(sid, 'failed', 'stream_failed')
+            return
+        frames = state.get('frames_generated', 0)
+        if frames != entry['last_frames']:
+            entry['last_frames'], entry['frames_at'] = frames, now
+        connected = bool(state.get('connected'))
+        ready = state.get('runner_stage', 0) >= 6 and frames >= 2
+        if entry['playing']:
+            if connected:
+                entry['lost_at'] = None
+                self.set_phase(sid, entry, 'playing')
+            else:
+                entry['lost_at'] = entry['lost_at'] or now
+                self.set_phase(sid, entry, 'reconnecting')
+                if now - entry['lost_at'] > RECONNECT_GRACE:
+                    self.stop(sid, 'closed', 'connection_lost')
+                    return
+            if now - entry['frames_at'] > STALL_LIMIT:
+                self.stop(sid, 'failed', 'emulator_stalled')
+                return
+            if state.get('idle_seconds', 0) > IDLE_LIMIT:
+                self.stop(sid, 'closed', 'idle')
+            return
+        # Not yet playing: the demo allowance is untouched until the server has
+        # seen the emulator producing frames AND encoded video leaving for a
+        # connected peer.
+        proven = (connected and frames >= GATE_FRAMES and state.get('frames_pushed', 0) >= GATE_FRAMES
+                  and state.get('video_packets', 0) >= GATE_PACKETS and now - entry['frames_at'] < 3)
+        if proven:
+            entry['playing'] = True
+            entry['expiry'] = now + entry['demo'] if entry['demo'] is not None else None
+            expiry = time.time() + entry['demo'] if entry['demo'] is not None else None
+            self.db.execute('UPDATE sessions SET expires=? WHERE id=?', (expiry, sid))
+            self.set_phase(sid, entry, 'playing')
+            return
+        phase = 'starting' if not ready else 'connecting' if not connected else 'waiting'
+        self.set_phase(sid, entry, phase)
+        if now - entry['started'] > STARTUP_TIMEOUT:
+            self.stop(sid, 'failed', FAIL_REASON[phase])
 
     def shutdown(self):
         self.stopped.set()

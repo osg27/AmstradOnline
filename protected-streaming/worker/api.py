@@ -50,6 +50,7 @@ class Start(BaseModel):
     asset_hash: str = Field(pattern=r'^[a-f0-9]{64}$')
     demo_seconds: int | None = Field(default=300, ge=10, le=86400)
     admin_test: bool = False
+    preview: bool = False
 
 
 class Offer(BaseModel):
@@ -100,6 +101,22 @@ async def upload(request: Request, x_game_system: str = Header(), x_game_entrypo
                     raise HTTPException(413, 'Upload exceeds limit')
                 incoming.write(chunk)
             incoming.seek(0)
+            name = unquote(x_game_filename)
+            # Developers may upload the bare game file; wrap it so the launch
+            # file is known without asking for entry-point paths.
+            if x_game_system != 'arcade' and not zipfile.is_zipfile(incoming):
+                incoming.seek(0)
+                from app.protected.storage import safe_relative
+                safe_relative(name)
+                if '/' in name:
+                    raise ValueError('Invalid file name')
+                with tempfile.TemporaryFile(dir=root) as wrapper:
+                    with zipfile.ZipFile(wrapper, 'w') as package:
+                        with package.open(name, 'w', force_zip64=True) as target:
+                            shutil.copyfileobj(incoming, target, 65536)
+                    wrapper.seek(0)
+                    return await run_in_threadpool(package_zip, wrapper, root, name, CORES[x_game_system][2])
+            incoming.seek(0)
             if x_game_system == 'arcade' and not x_game_entrypoint:
                 # Arcade cores load the named ROM-set ZIP itself. Wrap it on
                 # the server instead of making the uploader create nested ZIPs.
@@ -118,6 +135,11 @@ async def upload(request: Request, x_game_system: str = Header(), x_game_entrypo
                                            unquote(x_game_entrypoint), CORES[x_game_system][2])
     except HTTPException:
         raise
+    except zipfile.BadZipFile:
+        raise HTTPException(422, 'That is not a valid ZIP archive') from None
+    except ValueError as error:
+        # Package errors are fixed, authored sentences (no paths or content).
+        raise HTTPException(422, str(error)[:200]) from None
     except Exception:
         raise HTTPException(422, 'Invalid game package') from None
     finally:
@@ -140,8 +162,10 @@ def start(body: Start):
         return supervisor.start(body.model_dump())
     except BlockingIOError:
         raise HTTPException(409, 'Capacity exhausted') from None
-    except Exception:
-        raise HTTPException(503, 'Core or isolation is not qualified') from None
+    except ValueError as error:
+        raise HTTPException(503, 'Core or isolation is not qualified: ' + str(error)[:120]) from None
+    except Exception as error:
+        raise HTTPException(503, 'Emulator could not start (' + type(error).__name__ + ')') from None
 
 
 @app.get('/sessions')

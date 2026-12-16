@@ -42,6 +42,10 @@ static const char *system_dir="/bios", *save_dir="/scratch", *content_dir="/cont
 
 static uint32_t load_word(unsigned i) { return atomic_load_explicit((_Atomic uint32_t*)&header[i], memory_order_acquire); }
 static void store_word(unsigned i,uint32_t x) { atomic_store_explicit((_Atomic uint32_t*)&header[i],x,memory_order_release); }
+/* Diagnostics words: [11]=stage reached, [12]=error code, [13]=disk image count.
+ * Stages: 1 mapped, 2 core opened, 3 core initialised, 4 loading content,
+ * 5 content loaded, 6 running (first frame produced). */
+static void stage(uint32_t n) { if (header) store_word(11,n); }
 static void stop_signal(int sig) { (void)sig; stopping=1; }
 static double now_seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec+t.tv_nsec/1e9; }
 
@@ -104,9 +108,9 @@ static bool environment(unsigned command,void *data) {
 
 static void video(const void *data,unsigned width,unsigned height,size_t pitch) {
     if(!data) return;
-    if(data==RETRO_HW_FRAME_BUFFER_VALID||!width||!height||width>1024||height>1024) {stopping=1;return;}
+    if(data==RETRO_HW_FRAME_BUFFER_VALID||!width||!height||width>1024||height>1024) {store_word(12,20);stopping=1;return;}
     unsigned bpp=pixel_format==RETRO_PIXEL_FORMAT_XRGB8888?4:2;
-    if(pitch<width*bpp||pitch>65536) {stopping=1;return;}
+    if(pitch<width*bpp||pitch>65536) {store_word(12,21);stopping=1;return;}
     unsigned output_width=(rotation&1)?height:width, output_height=(rotation&1)?width:height;
     store_word(2,load_word(2)+1);
     for(unsigned y=0;y<height;y++) for(unsigned x=0;x<width;x++) {
@@ -190,7 +194,7 @@ static void *watchdog(void *unused) {
 }
 
 #define CORE_FN(ret,name,args) ret (*name) args; *(void**)(&name)=dlsym(core,#name); if(!name)return 3
-int main(int argc,char **argv) {
+static int run_game(int argc,char **argv) {
     if(argc!=5)return 2;
     struct rlimit no_dump={0,0};setrlimit(RLIMIT_CORE,&no_dump);
     signal(SIGTERM,stop_signal);signal(SIGINT,stop_signal);
@@ -206,9 +210,9 @@ int main(int argc,char **argv) {
     struct stat st;if(fstat(fd,&st)||st.st_size!=MAP_SIZE)return 3;
     header=mmap(NULL,MAP_SIZE,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);if(header==MAP_FAILED)return 3;close(fd);
     video_out=(uint32_t*)((uint8_t*)header+64);audio_out=(int16_t*)((uint8_t*)video_out+VIDEO_BYTES);
-    header[0]=0x4f534731;header[1]=1;
+    header[0]=0x4f534731;header[1]=1;stage(1);
     int inputs=open(argv[4],O_RDONLY|O_NONBLOCK|O_NOFOLLOW);if(inputs<0)return 3;
-    void *core=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);if(!core)return 3;
+    void *core=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);if(!core)return 5;stage(2);
     CORE_FN(void,retro_set_environment,(retro_environment_t));CORE_FN(void,retro_init,(void));
     CORE_FN(void,retro_deinit,(void));CORE_FN(void,retro_run,(void));CORE_FN(void,retro_unload_game,(void));
     CORE_FN(unsigned,retro_api_version,(void));CORE_FN(void,retro_get_system_info,(struct retro_system_info*));
@@ -218,25 +222,34 @@ int main(int argc,char **argv) {
     CORE_FN(void,retro_set_input_state,(retro_input_state_t));
     if(retro_api_version()!=RETRO_API_VERSION)return 3;
     retro_set_environment(environment);retro_set_video_refresh(video);retro_set_audio_sample(audio_sample);
-    retro_set_audio_sample_batch(audio_batch);retro_set_input_poll(input_poll);retro_set_input_state(input_state);retro_init();
+    retro_set_audio_sample_batch(audio_batch);retro_set_input_poll(input_poll);retro_set_input_state(input_state);retro_init();stage(3);
     struct retro_system_info info={0};retro_get_system_info(&info);
-    struct retro_game_info game={.path=argv[2]};void *content=NULL;
+    stage(4);struct retro_game_info game={.path=argv[2]};void *content=NULL;
     if(!info.need_fullpath){FILE *f=fopen(argv[2],"rb");if(!f)return 4;
         if(fseek(f,0,SEEK_END))return 4;long length=ftell(f);if(length<=0||length>128*1024*1024)return 4;
         rewind(f);content=malloc(length);if(!content)return 4;
         if(fread(content,1,length,f)!=(size_t)length)return 4;fclose(f);game.data=content;game.size=length;}
-    if(!retro_load_game(&game))return 4;
+    if(!retro_load_game(&game))return 6;stage(5);
     void (*set_controller)(unsigned,unsigned)=NULL;
     *(void**)(&set_controller)=dlsym(core,"retro_set_controller_port_device");
     if(set_controller)for(unsigned port=0;port<2;port++)set_controller(port,controller_devices[port]);
     struct retro_system_av_info av={0};retro_get_system_av_info(&av);
-    if(!isfinite(av.timing.fps)||av.timing.fps<45||av.timing.fps>65||!isfinite(av.timing.sample_rate)||av.timing.sample_rate<8000||av.timing.sample_rate>192000)return 4;
+    if(!isfinite(av.timing.fps)||av.timing.fps<45||av.timing.fps>65||!isfinite(av.timing.sample_rate)||av.timing.sample_rate<8000||av.timing.sample_rate>192000)return 7;
+    if(disks.get_num_images)store_word(13,disks.get_num_images());
     header[5]=(uint32_t)llround(av.timing.fps*1000);header[6]=(uint32_t)av.timing.sample_rate;
     double next=now_seconds(),step=1/av.timing.fps;
     while(!stopping&&lease_valid()){read_input(inputs);retro_run();mouse_x=mouse_y=0;
-        if(latest_width&&latest_height)store_word(9,1);
+        if(latest_width&&latest_height){store_word(9,1);stage(6);}
         next+=step;double current=now_seconds();
         if(next<current-step*2)next=current; // Never accumulate latency indefinitely.
         if(next>current){struct timespec t={(time_t)next,(long)((next-floor(next))*1e9)};clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&t,NULL);}}
     release_input();store_word(9,0);retro_unload_game();retro_deinit();free(content);munmap(header,MAP_SIZE);close(inputs);dlclose(core);return 0;
+}
+
+/* Exit codes: 2 usage, 3 setup, 4 content unreadable, 5 core library failed to
+ * load, 6 core rejected the content, 7 core reported unusable timing. */
+int main(int argc,char **argv) {
+    int result=run_game(argc,argv);
+    if(header&&result) store_word(12,(uint32_t)result);
+    return result;
 }

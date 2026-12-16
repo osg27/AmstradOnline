@@ -111,6 +111,14 @@ class NativeSupervisor(Supervisor):
                   'VIDEO_CODEC': 'vp8' if os.environ.get('PROTECTED_VIDEO_CODEC') == 'vp8' else 'h264'}
         process.stdin.write(json.dumps(config).encode() + b'\n'); process.stdin.flush()
 
+    def runner_alive(self, sid):
+        result = subprocess.run(['systemctl', 'show', 'osg-run-' + sid + '.service', '-p', 'ActiveState',
+                                 '-p', 'Result', '-p', 'ExecMainStatus'],
+                                capture_output=True, text=True, timeout=5)
+        data = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
+        alive = data.get('ActiveState') in ('active', 'activating')
+        return alive, '' if alive else f"{data.get('ActiveState', '?')}/{data.get('Result', '')}/exit{data.get('ExecMainStatus', '')}"
+
     def cleanup(self, sid):
         for kind in ('media', 'run'):
             self.stop_unit('osg-' + kind + '-' + sid + '.service')

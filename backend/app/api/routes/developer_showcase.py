@@ -1,5 +1,6 @@
 """Metadata and authenticated signaling only. There is no asset GET endpoint."""
 import json
+import re
 import uuid
 from urllib.parse import quote, urlsplit
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
@@ -54,8 +55,18 @@ class RoleAssignment(BaseModel):
     enabled: bool = True
 
 
+def clean_title(value):
+    """Turn 'Chase H.Q. (1989)(Ocean Software)(en-fr).dsk' into 'Chase H.Q.'."""
+    text = re.sub(r'\.(zip|dsk|adf|st|msa|d64|t64|tap|tzx|z80|sna|nes|sfc|smc|sms|gen|md|pce|lha|hdf|cdt|cue|chd|iso|rom|bin)$', '', value.strip(), flags=re.I)
+    text = re.sub(r'\.(dsk|adf|d64|tap|tzx|z80|sna|nes|sfc|smc|sms|gen|md|pce|lha|hdf|cdt)$', '', text, flags=re.I)
+    text = re.sub(r'\s*[\(\[][^\)\]]*[\)\]]', '', text).replace('_', ' ')
+    return re.sub(r'\s+', ' ', text).strip() or value.strip()
+
+
 class SessionRequest(BaseModel):
     game_id: str = Field(pattern=r'^[a-f0-9]{32}$')
+    # Administrators preview without a time limit unless they ask for the demo.
+    mode: str = Field(default='preview', pattern='^(preview|demo)$')
 
 
 class Offer(BaseModel):
@@ -146,6 +157,7 @@ def upload_game(metadata: str = Form(..., max_length=10000), system: str = Form(
         raise HTTPException(422, 'Select a supported system and confirm upload rights')
     try:
         body = GameMetadata.model_validate_json(metadata)
+        body.title = clean_title(body.title)[:120]
         if entrypoint:
             safe_relative(entrypoint)
     except ValueError:
@@ -206,14 +218,16 @@ def start_session(body: SessionRequest, user=Depends(get_current_user), db=Depen
     if not game or not ((game.published and game.approved) or is_admin_user(user)
                         or (game.owner_id == user.id and developer(user, db))):
         raise HTTPException(404, 'Game not found')
+    admin = is_admin_user(user)
+    preview = admin and body.mode == 'preview'
     session = DeveloperSession(id=uuid.uuid4().hex, game_id=game.id, user_id=user.id)
     db.add(session)
     db.commit()
     try:
         state = worker.call('POST', '/sessions', {
             'id': session.id, 'system': game.system, 'asset_key': game.asset_key,
-            'asset_hash': game.asset_hash, 'demo_seconds': game.demo_seconds,
-            'admin_test': is_admin_user(user),
+            'asset_hash': game.asset_hash, 'demo_seconds': None if preview else game.demo_seconds,
+            'admin_test': admin, 'preview': preview,
         })
     except HTTPException:
         session.status = 'failed'
@@ -221,7 +235,7 @@ def start_session(body: SessionRequest, user=Depends(get_current_user), db=Depen
         raise
     session.status = state['status']
     db.commit()
-    return {'id': session.id, 'status': session.status, 'game': serialize(game)}
+    return {'id': session.id, 'status': session.status, 'game': serialize(game), 'preview': preview}
 
 
 @router.get('/sessions/{session_id}')
@@ -230,8 +244,13 @@ def session_status(session_id: str, user=Depends(get_current_user), db=Depends(g
     state = worker.call('GET', '/sessions/' + session.id)
     session.status = state['status']
     db.commit()
-    return {**{key: state.get(key) for key in ('id', 'status', 'expires_at', 'remaining_seconds')},
-            'game': serialize(db.get(DeveloperGame, session.game_id))}
+    result = {**{key: state.get(key) for key in ('id', 'status', 'expires_at', 'remaining_seconds',
+                                                  'reason', 'preview', 'disks')},
+              'game': {**serialize(db.get(DeveloperGame, session.game_id)),
+                       'title': clean_title(db.get(DeveloperGame, session.game_id).title)}}
+    if is_admin_user(user):
+        result['diagnostics'] = state.get('diagnostics', {})  # administrators only
+    return result
 
 
 @router.post('/sessions/{session_id}/offer')

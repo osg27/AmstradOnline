@@ -103,10 +103,10 @@ def package_zip(source, root_path, entrypoint, extensions):
             elif len(candidates) == 1:
                 entrypoint = candidates[0]
             else:
-                raise ValueError('Upload a ZIP containing one game; its launch file could not be identified')
+                raise ValueError('Could not identify the game file in this archive; check the selected system')
         content = temporary / entrypoint
         if not content.is_file() or content.suffix.lower().lstrip('.') not in extensions:
-            raise ValueError('Select a supported entrypoint inside the ZIP')
+            raise ValueError('This file type is not supported by the selected system')
         # Validate all playlist/track dependencies. No host/absolute references.
         for path in temporary.rglob('*'):
             if path.suffix.lower() not in ('.cue', '.m3u'):

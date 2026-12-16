@@ -38,7 +38,7 @@ class SupervisorTests(unittest.TestCase):
         self.supervisor.lock = threading.RLock()
         self.supervisor.active = {}
         self.supervisor.db = sqlite3.connect(':memory:')
-        self.supervisor.db.execute('CREATE TABLE sessions (id TEXT PRIMARY KEY,status TEXT,expires REAL,started REAL)')
+        self.supervisor.db.execute('CREATE TABLE sessions (id TEXT PRIMARY KEY,status TEXT,expires REAL,started REAL,reason TEXT,detail TEXT,preview INTEGER)')
         self.docker = patch.object(self.supervisor, 'docker', return_value=Mock(stdout='', returncode=0)).start()
         self.process = patch('worker.supervisor.subprocess.Popen', return_value=Mock()).start()
         self.body = dict(id=self.sid, system='nes', asset_key=self.key, asset_hash='c'*64, demo_seconds=10)
@@ -89,13 +89,54 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(self.supervisor.status(self.sid)['status'], 'expired')
         self.assertFalse(self.supervisor.active)
 
-    def test_unlimited_still_has_abandoned_startup_cleanup(self):
-        self.supervisor.start({**self.body, 'demo_seconds': None})
-        self.supervisor.active[self.sid]['started'] = time.monotonic() - 61
-        self.supervisor.stopped = Mock()
-        self.supervisor.stopped.wait.side_effect = [False, True]
-        self.supervisor.monitor()
-        self.assertEqual(self.supervisor.status(self.sid)['status'], 'closed')
+    def tick(self, state, **entry_changes):
+        self.supervisor.active[self.sid].update(entry_changes)
+        with patch.object(self.supervisor, 'exchange', return_value=state):
+            self.supervisor.tick(self.sid, self.supervisor.active[self.sid])
+
+    GOOD = dict(connected=True, failed=False, runner_stage=6, runner_error=0, frames_generated=120,
+                frames_pushed=120, video_packets=80, audio_packets=40, idle_seconds=0)
+
+    def test_startup_without_frames_fails_and_never_starts_the_timer(self):
+        self.supervisor.start(self.body)
+        self.tick(dict(self.GOOD, runner_stage=3, frames_generated=0, connected=False))
+        self.assertEqual(self.supervisor.status(self.sid)['status'], 'starting')
+        self.tick(dict(self.GOOD, runner_stage=3, frames_generated=0, connected=False), started=time.monotonic() - 80)
+        status = self.supervisor.status(self.sid)
+        self.assertEqual((status['status'], status['reason']), ('failed', 'emulator_no_video'))
+        self.assertIsNone(status['remaining_seconds'])
+        self.assertFalse(self.supervisor.active)
+
+    def test_connected_but_no_video_packets_does_not_consume_the_demo(self):
+        self.supervisor.start(self.body)
+        self.tick(dict(self.GOOD, video_packets=0))
+        entry = self.supervisor.active[self.sid]
+        self.assertEqual(entry['phase'], 'waiting')
+        self.assertIsNone(entry['expiry'])
+        self.tick(dict(self.GOOD, video_packets=0), started=time.monotonic() - 80)
+        self.assertEqual(self.supervisor.status(self.sid)['reason'], 'no_gameplay_frames')
+
+    def test_timer_starts_only_once_gameplay_is_proven(self):
+        self.supervisor.start(self.body)
+        self.tick(self.GOOD)
+        status = self.supervisor.status(self.sid)
+        self.assertEqual(status['status'], 'playing')
+        self.assertLessEqual(status['remaining_seconds'], 10)
+        self.assertGreater(status['remaining_seconds'], 7)
+
+    def test_preview_has_no_expiry(self):
+        self.supervisor.start({**self.body, 'demo_seconds': None, 'preview': True})
+        self.tick(self.GOOD)
+        status = self.supervisor.status(self.sid)
+        self.assertEqual((status['status'], status['remaining_seconds'], status['preview']), ('playing', None, True))
+
+    def test_dead_emulator_fails_with_reason(self):
+        self.supervisor.start(self.body)
+        with patch.object(self.supervisor, 'runner_alive', return_value=(False, 'inactive/exit-code/exit5')):
+            self.tick(dict(self.GOOD, runner_stage=1, runner_error=5, frames_generated=0, connected=False))
+        status = self.supervisor.status(self.sid)
+        self.assertEqual((status['status'], status['reason']), ('failed', 'emulator_failed'))
+        self.assertEqual(status['diagnostics']['runner_error'], 5)
 
     def test_isolation_attestation_and_bios_hash_must_match(self):
         with patch.dict(os.environ, {'PROTECTED_ISOLATION_ATTESTED': '0'}), self.assertRaises(ValueError):

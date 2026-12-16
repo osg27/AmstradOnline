@@ -70,6 +70,15 @@ def call(method, path, payload=None, raw=None, headers=None):
             return json.loads(body)
     except urllib.error.HTTPError as error:
         status = error.code if error.code in (404, 409, 410, 422, 429, 503) else 502
+        detail = ''
+        try:
+            value = json.loads(error.read(4096)).get('detail')
+            detail = value[:200] if isinstance(value, str) else ''
+        except Exception:
+            pass
+        if detail and status in (422, 503):
+            # Worker messages are authored sentences with no paths or secrets.
+            raise HTTPException(status, detail) from None
         # Never relay worker logs, filesystem paths, or traceback text.
         raise HTTPException(status, {409: 'Protected player is busy', 410: 'Protected session ended',
                                      422: 'Game package or core configuration is invalid',

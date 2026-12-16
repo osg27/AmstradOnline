@@ -38,6 +38,11 @@ class Media:
         self.geometry = None
         self.audio_anchor = None
         self.last_activity = time.monotonic()
+        self.fail_reason = ''
+        self.frames_pushed = 0
+        self.audio_buffers = 0
+        self.video_packets = 0
+        self.audio_packets = 0
         self.channels = []
         self.window = time.monotonic()
         self.messages = 0
@@ -49,11 +54,11 @@ class Media:
         turn = os.environ['TURN_URI']
         codec = os.environ.get('VIDEO_CODEC', 'h264')
         encoder = (f'x264enc tune=zerolatency speed-preset=ultrafast bitrate={bitrate} bframes=0 key-int-max=60 threads=1 '
-                   '! video/x-h264,profile=constrained-baseline ! h264parse ! rtph264pay config-interval=-1 pt=96 '
+                   '! video/x-h264,profile=constrained-baseline ! h264parse ! rtph264pay name=vpay config-interval=-1 pt=96 '
                    '! application/x-rtp,media=video,encoding-name=H264,payload=96'
                    if codec == 'h264' else
                    f'vp8enc deadline=1 cpu-used=8 target-bitrate={bitrate * 1000} threads=1 keyframe-max-dist=60 '
-                   '! rtpvp8pay pt=96 ! application/x-rtp,media=video,encoding-name=VP8,payload=96')
+                   '! rtpvp8pay name=vpay pt=96 ! application/x-rtp,media=video,encoding-name=VP8,payload=96')
         self.pipeline = Gst.parse_launch(
             'webrtcbin name=rtc bundle-policy=max-bundle ice-transport-policy=relay '
             'appsrc name=video is-live=true format=time block=false max-buffers=2 leaky-type=downstream '
@@ -64,19 +69,42 @@ class Media:
             '! queue max-size-time=100000000 max-size-bytes=0 max-size-buffers=0 '
             '! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 '
             '! opusenc audio-type=restricted-lowdelay frame-size=10 bitrate=96000 complexity=3 '
-            '! rtpopuspay pt=97 ! application/x-rtp,media=audio,encoding-name=OPUS,payload=97 ! rtc.')
+            '! rtpopuspay name=apay pt=97 ! application/x-rtp,media=audio,encoding-name=OPUS,payload=97 ! rtc.')
         self.rtc = self.pipeline.get_by_name('rtc')
         self.rtc.set_property('turn-server', turn)
         self.rtc.connect('on-data-channel', self.data_channel)
         self.rtc.connect('notify::connection-state', self.connection_changed)
+        # Count encoded RTP packets leaving the payloaders. Proves the encoder
+        # is producing output, independent of what the browser reports.
+        self.pipeline.get_by_name('vpay').get_static_pad('src').add_probe(Gst.PadProbeType.BUFFER, self.count_video)
+        self.pipeline.get_by_name('apay').get_static_pad('src').add_probe(Gst.PadProbeType.BUFFER, self.count_audio)
         self.pipeline.get_bus().add_signal_watch()
         self.pipeline.get_bus().connect('message::error', self.error)
         self.pipeline.set_state(Gst.State.PLAYING)
         threading.Thread(target=self.pump, daemon=True).start()
 
-    def error(self, *_):
-        # Never relay GStreamer diagnostics/paths/SDP to players or logs.
+    def count_video(self, _pad, _info):
+        self.video_packets += 1
+        return Gst.PadProbeReturn.OK
+
+    def count_audio(self, _pad, _info):
+        self.audio_packets += 1
+        return Gst.PadProbeReturn.OK
+
+    def fail(self, reason):
+        if not self.fail_reason:
+            self.fail_reason = reason
         self.failed = True
+
+    def error(self, _bus, message):
+        # Only a short element-level hint is kept; it reaches administrators
+        # through the diagnostics field and never players. No SDP or paths.
+        try:
+            err, _debug = message.parse_error()
+            source = message.src.get_name() if message.src else 'pipeline'
+            self.fail(('gstreamer:' + source + ':' + (err.message or ''))[:160])
+        except Exception:
+            self.fail('gstreamer')
 
     def watchdog(self):
         while True:
@@ -93,7 +121,7 @@ class Media:
         state = self.rtc.get_property('connection-state')
         self.connected = state == GstWebRTC.WebRTCPeerConnectionState.CONNECTED
         if state in (GstWebRTC.WebRTCPeerConnectionState.FAILED, GstWebRTC.WebRTCPeerConnectionState.CLOSED):
-            self.failed = True
+            self.fail('webrtc_' + state.value_nick)
         if not self.connected:
             self.release()
 
@@ -155,7 +183,7 @@ class Media:
                 _, _, seq, width, height, fps, rate, audio_write, frame_no, *_ = h
                 if (not 1 <= width <= 1024 or not 1 <= height <= 1024 or not 45000 <= fps <= 65000
                         or not 8000 <= rate <= 192000):
-                    raise ValueError('Invalid frame header')
+                    raise ValueError('invalid_frame_header')
                 if self.rate is None:
                     self.rate = rate
                     self.audio_cursor = audio_write
@@ -163,7 +191,7 @@ class Media:
                     caps = Gst.Caps.from_string(f'audio/x-raw,format=S16LE,layout=interleaved,channels=2,rate={rate}')
                     self.pipeline.get_by_name('audio').set_property('caps', caps)
                 if rate != self.rate:
-                    raise ValueError('Unqualified sample rate change')
+                    raise ValueError('sample_rate_changed')
                 geometry = (width, height, fps)
                 if geometry != self.geometry:
                     self.geometry = geometry
@@ -185,6 +213,7 @@ class Media:
                         buffer.pts = self.pipeline.get_clock().get_time() - self.pipeline.get_base_time()
                         buffer.duration = Gst.SECOND * 1000 // fps
                         self.pipeline.get_by_name('video').emit('push-buffer', buffer)
+                        self.frames_pushed += 1
                 available = (audio_write - self.audio_cursor) & 0xffffffff
                 if available > AUDIO_SAMPLES // 2:
                     # The consumer fell behind: reset bounded audio latency.
@@ -206,9 +235,10 @@ class Media:
                     self.audio_pts += available // 2
                     self.audio_cursor = audio_write
                     self.pipeline.get_by_name('audio').emit('push-buffer', buffer)
+                    self.audio_buffers += 1
                 time.sleep(.001)
-        except Exception:
-            self.failed = True
+        except Exception as exc:
+            self.fail('pump:' + type(exc).__name__ + ':' + str(exc)[:60])
 
     def offer(self, request):
         if self.offered or request.get('type') != 'offer' or len(request.get('sdp', '')) > 65536:
@@ -232,14 +262,28 @@ class Media:
         deadline = time.monotonic() + 15
         while self.rtc.get_property('ice-gathering-state') != GstWebRTC.WebRTCICEGatheringState.COMPLETE:
             if self.failed or time.monotonic() > deadline:
+                self.fail('ice_gathering_timeout')
                 raise ValueError('ICE gathering failed')
             time.sleep(.01)
         local = self.rtc.get_property('local-description')
         return {'type': 'answer', 'sdp': local.sdp.as_text()}
 
     def status(self):
-        return {'connected': self.connected, 'failed': self.failed,
-                'idle_seconds': int(time.monotonic() - self.last_activity)}
+        h = struct.unpack_from('<16I', self.mapping)
+        def nick(prop):
+            try:
+                return self.rtc.get_property(prop).value_nick
+            except Exception:
+                return ''
+        return {'connected': self.connected, 'failed': self.failed, 'fail_reason': self.fail_reason,
+                'idle_seconds': int(time.monotonic() - self.last_activity),
+                'runner_stage': h[11], 'runner_error': h[12], 'disks': h[13],
+                'frames_generated': h[8], 'frames_pushed': self.frames_pushed,
+                'audio_buffers': self.audio_buffers,
+                'video_packets': self.video_packets, 'audio_packets': self.audio_packets,
+                'width': h[3], 'height': h[4], 'fps': h[5] / 1000, 'audio_rate': h[6],
+                'connection_state': nick('connection-state'), 'ice_state': nick('ice-connection-state'),
+                'signaling_state': nick('signaling-state')}
 
 
 def main():
