@@ -52,7 +52,7 @@ def package_zip(source, root_path, entrypoint, extensions):
         if source.tell() > MAX_UPLOAD:
             raise ValueError('Upload exceeds 128 MiB')
         source.seek(0)
-        entrypoint = safe_relative(entrypoint)
+        entrypoint = safe_relative(entrypoint) if entrypoint else ''
         with zipfile.ZipFile(source) as archive:
             members = archive.infolist()
             if not members or len(members) > MAX_FILES:
@@ -87,6 +87,23 @@ def package_zip(source, root_path, entrypoint, extensions):
                             raise ValueError('Invalid expanded size')
                         outgoing.write(chunk)
                 os.chmod(path, 0o600)
+        if not entrypoint:
+            candidates = [p.relative_to(temporary).as_posix() for p in temporary.rglob('*')
+                          if p.is_file() and p.suffix.lower().lstrip('.') in extensions]
+            # Prefer launch descriptors/loaders to their supporting game data.
+            for extension in ('.m3u', '.slave', '.cue', '.chd', '.lha', '.hdf'):
+                preferred = [name for name in candidates if name.lower().endswith(extension)]
+                if preferred:
+                    candidates = preferred
+                    break
+            disk_types = {'.adf', '.adz', '.dsk', '.dim', '.img', '.d88', '.hdm', '.xdf', '.hdf', '.chd', '.cue', '.iso'}
+            if len(candidates) > 1 and 'm3u' in extensions and all(Path(name).suffix.lower() in disk_types for name in candidates):
+                (temporary / '.osg-disks.m3u').write_text('\n'.join(sorted(candidates)) + '\n')
+                entrypoint = '.osg-disks.m3u'
+            elif len(candidates) == 1:
+                entrypoint = candidates[0]
+            else:
+                raise ValueError('Upload a ZIP containing one game; its launch file could not be identified')
         content = temporary / entrypoint
         if not content.is_file() or content.suffix.lower().lstrip('.') not in extensions:
             raise ValueError('Select a supported entrypoint inside the ZIP')

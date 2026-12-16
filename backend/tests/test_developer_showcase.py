@@ -34,6 +34,22 @@ def archive(entries):
 
 
 class PackagingTests(unittest.TestCase):
+    def test_detects_launch_file_without_a_typed_entrypoint(self):
+        with tempfile.TemporaryDirectory() as root:
+            result = package_zip(archive([('folder/game.dsk', b'disk'), ('ReadMe', b'notes')]), root, '', ('dsk',))
+            self.assertEqual(result['entrypoint'], 'folder/game.dsk')
+        with tempfile.TemporaryDirectory() as root:
+            result = package_zip(archive([('Game/Game.slave', b'loader'), ('Game/data/image.bin', b'graphics')]), root, '', ('slave', 'bin'))
+            self.assertEqual(result['entrypoint'], 'Game/Game.slave')
+        with tempfile.TemporaryDirectory() as root:
+            result = package_zip(archive([('Disk 1.adf', b'1'), ('Disk 2.adf', b'2')]), root, '', ('adf', 'm3u'))
+            self.assertTrue(result['entrypoint'].endswith('.m3u'))
+            self.assertEqual(Path(root, result['key'], result['entrypoint']).read_text(), 'Disk 1.adf\nDisk 2.adf\n')
+
+    def test_ambiguous_upload_does_not_guess_a_random_game(self):
+        with tempfile.TemporaryDirectory() as root, self.assertRaises(ValueError):
+            package_zip(archive([('one.nes', b'1'), ('two.nes', b'2')]), root, '', ('nes',))
+
     def test_preserves_all_game_assets_and_has_no_download_copy(self):
         with tempfile.TemporaryDirectory() as root:
             result = package_zip(archive([('Odyssey/Odyssey.slave', b'loader'),
@@ -164,6 +180,18 @@ class APITests(unittest.TestCase):
         self.assertEqual(self.client.post('/auth/developers/role', json={}).status_code, 200)
         self.assertEqual(self.client.get('/auth/developers/me').json(), {'developer': True, 'admin': True})
         self.assertEqual(self.admin.role, 'admin')
+
+    def test_logged_in_admin_can_upload_without_entering_user_id_or_launch_path(self):
+        import json
+        self.user = self.admin
+        self.call.return_value = {'key': 'e'*32, 'sha256': 'f'*64, 'entrypoint': 'auto/game.nes'}
+        response = self.client.post('/auth/developers/games', data={
+            'metadata': json.dumps({'title': 'Test'}), 'system': 'nes', 'rights_confirmed': 'true',
+        }, files={'file': ('test.zip', archive([('auto/game.nes', b'test')]).read(), 'application/zip')})
+        self.assertEqual(response.status_code, 200, response.text)
+        game = self.db.get(DeveloperGame, response.json()['id'])
+        self.assertEqual(game.owner_id, self.admin.id)
+        self.assertEqual(game.entrypoint, 'auto/game.nes')
 
     def test_cross_session_status_signaling_and_stop_are_denied_even_for_admin(self):
         for user in (self.other, self.admin):

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../api/client';
 import './showcase.css';
 
+const SYSTEM_NAMES = { cpc: 'Amstrad CPC', spectrum: 'ZX Spectrum', c64: 'Commodore 64', msx: 'MSX / MSX2', atari8: 'Atari 8-bit', atarist: 'Atari ST', amiga: 'Amiga / AGA / CD32', x68000: 'Sharp X68000', mastersystem: 'Master System', megadrive: 'Mega Drive', nes: 'NES', snes: 'SNES', pcengine: 'PC Engine', playstation: 'PlayStation', saturn: 'Saturn', arcade: 'Arcade' };
 const base = '/auth/developers';
 export default function DeveloperPortal() {
   const [me, setMe] = useState(null), [games, setGames] = useState([]), [review, setReview] = useState([]);
@@ -16,9 +17,11 @@ export default function DeveloperPortal() {
     setCores((await apiFetch(base + '/cores')).cores);
     if (roles.developer) setGames((await apiFetch(base + '/portal')).games);
     if (roles.admin) {
-      setHealth(await apiFetch(base + '/admin/health'));
+      const status = await apiFetch(base + '/admin/health'); setHealth(status);
       setReview((await apiFetch(base + '/admin/games')).games);
-      try { setSessions((await apiFetch(base + '/admin/sessions')).sessions); } catch { setSessions([]); }
+      if (status.reachable) {
+        try { setSessions((await apiFetch(base + '/admin/sessions')).sessions); } catch { setSessions([]); }
+      } else setSessions([]);
     }
   }
   useEffect(() => { refresh().catch(e => setError(e.message)); }, []);
@@ -32,7 +35,7 @@ export default function DeveloperPortal() {
     await action(async () => {
       const data = new FormData(form);
       data.set('metadata', JSON.stringify({ title: data.get('title'), description: data.get('description'),
-        purchase_url: data.get('purchase_url'), demo_seconds: data.get('unlimited') ? null : Number(data.get('demo_seconds')), published: false }));
+        purchase_url: data.get('purchase_url'), demo_seconds: Number(data.get('demo_seconds')) || null, published: false }));
       await apiFetch(base + '/games', { method: 'POST', body: data }); form.reset(); setMessage('Game uploaded privately. You can preview it once its core is approved.');
     });
   }
@@ -57,26 +60,22 @@ export default function DeveloperPortal() {
   return <main className="developer-shell"><nav><Link to="/developers/showcase">← Showcase preview</Link><Link to="/lobby">Old Style Gaming</Link></nav>
     <h1>Developer Portal</h1>{error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
     {health && <section><h2>Admin testing</h2><p>{health.public_enabled ? 'Public rollout enabled' : 'Admin-only testing · public Showcase remains closed'}</p>
-      <p role="status">{health.message} · {health.ready_systems} approved systems ready</p>
-      {!health.reachable && <p>Actual gameplay needs the private streaming worker configured and running. The browser will not receive game files or run a local emulator.</p>}</section>}
-    {me?.admin && <section><h2>Developer permissions</h2>
-      {!me.developer && <button disabled={busy} onClick={() => action(() => apiFetch(base + '/role', { method: 'POST', body: JSON.stringify({ enabled: true }) }))}>Assign myself the Developer role</button>}
-      <form onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); action(() => apiFetch(base + '/role', { method: 'POST', body: JSON.stringify({ user_id: Number(data.get('user_id')), enabled: data.get('enabled') === 'yes' }) })); }}>
-        <label>User ID<input name="user_id" required type="number" min="1" /></label><label>Developer access<select name="enabled"><option value="yes">Enabled</option><option value="no">Disabled</option></select></label><button disabled={busy}>Update role</button></form></section>}
+      <p role="status">{health.reachable ? `${health.ready_systems} systems ready for testing` : "Game testing is not ready on this server yet."}</p>
+      {!health.reachable && <p>The streaming service still needs server setup. Uploads are paused until it is connected; changing your account or game settings will not fix this.</p>}</section>}
     {me && !me.developer && <p>A site administrator must assign you the Developer role before uploading.</p>}
-    {me?.developer && <><section><h2>Upload an authorised game</h2><form onSubmit={upload}>
+    {me?.developer && <><section><h2>Add a game to test</h2><p>Choose your game ZIP and its system. The launch file is detected automatically.</p><form onSubmit={upload}><fieldset disabled={busy || (me.admin && !health?.reachable)}>
       <label>Game title<input name="title" required maxLength="120" /></label><label>Description<textarea name="description" maxLength="4000" /></label>
-      <label>System<select name="system" value={selected} onChange={e => setSelected(e.target.value)}>{cores.map(c => <option key={c.system} value={c.system}>{c.system} · {c.available ? 'Playback approved' : 'Not qualified'}</option>)}</select></label>
-      <label>ZIP package<input name="file" type="file" accept=".zip" required /></label>
-      <label>Entrypoint path inside ZIP<input name="entrypoint" required placeholder="Game/game.nes" maxLength="512" /></label>
-      <p>Entrypoint formats: {cores.find(c => c.system === selected)?.extensions.join(', ')}. Keep related files and folders in the ZIP.</p>
-      <label>Demo duration (seconds)<input name="demo_seconds" type="number" min="10" max="86400" defaultValue="300" /></label>
-      <label><input name="unlimited" type="checkbox" /> Unlimited play</label>
+      <label>System<select name="system" value={selected} onChange={e => setSelected(e.target.value)}>{cores.map(c => <option key={c.system} value={c.system}>{SYSTEM_NAMES[c.system] || c.system}</option>)}</select></label>
+      <label>Game ZIP<input name="file" type="file" accept=".zip" required onChange={event => { const title = event.currentTarget.form.elements.namedItem("title"); if (!title.value) title.value = (event.target.files[0]?.name || "").replace(/\.zip$/i, "").replace(/_/g, " "); }} /></label>
+
+
+      <label>Demo length<select name="demo_seconds" defaultValue="300"><option value="60">1 minute</option><option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="0">Unlimited</option></select></label>
+
       <label>Purchase URL<input name="purchase_url" type="url" pattern="https://.*" placeholder="https://your-store.example/game" /></label>
       <label><input name="rights_confirmed" type="checkbox" value="true" required /> I am authorised to upload and stream this game.</label>
-      <button disabled={busy}>{busy ? 'Working…' : 'Upload privately'}</button>
-    </form></section><h2>Your games</h2><div className="developer-grid">{games.map(g => card(g))}</div></>}
-    <section><h2>System readiness</h2><div className="developer-grid">{cores.map(c => <p key={c.system}><strong>{c.system}</strong> · {c.name}<br />{c.available ? 'Approved build installed' : 'Unavailable pending build, compatibility, security and license approval'}</p>)}</div></section>
+      <button disabled={busy}>{busy ? "Uploading..." : "Upload game"}</button>
+    </fieldset></form></section><h2>Your games</h2><div className="developer-grid">{games.map(g => card(g))}</div></>}
+    <details><summary>System readiness</summary><section><div className="developer-grid">{cores.map(c => <p key={c.system}><strong>{c.system}</strong> · {c.name}<br />{c.available ? 'Approved build installed' : 'Unavailable pending build, compatibility, security and license approval'}</p>)}</div></section></details>
     {me?.admin && <><h2>Admin review and testing</h2><div className="developer-grid">{review.map(g => card(g, true))}</div>
       <section><h2>Protected sessions (pilot limit: 1)</h2><button onClick={() => action(refresh)}>Refresh monitoring</button>
         {sessions.map(s => <div key={s.id}><p>{s.id} · {s.status} · {s.remaining_seconds == null ? 'No demo expiry' : `${s.remaining_seconds}s remaining`}</p>

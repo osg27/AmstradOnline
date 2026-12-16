@@ -69,7 +69,7 @@ def developer(user, db):
 
 
 def require_developer(user=Depends(get_current_user), db=Depends(get_db)):
-    if not developer(user, db):
+    if not (is_admin_user(user) or developer(user, db)):
         raise HTTPException(403, 'Developer role required')
     return user
 
@@ -97,7 +97,7 @@ def owned_session(session_id, user, db):
 
 @router.get('/me')
 def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return {'developer': developer(user, db), 'admin': is_admin_user(user)}
+    return {'developer': developer(user, db) or is_admin_user(user), 'admin': is_admin_user(user)}
 
 
 @router.post('/role')
@@ -139,13 +139,14 @@ def portal(user=Depends(require_developer), db=Depends(get_db)):
 
 @router.post('/games')
 def upload_game(metadata: str = Form(..., max_length=10000), system: str = Form(...),
-                entrypoint: str = Form(..., max_length=512), rights_confirmed: bool = Form(False),
+                entrypoint: str = Form('', max_length=512), rights_confirmed: bool = Form(False),
                 file: UploadFile = File(...), user=Depends(require_developer), db=Depends(get_db)):
     if system not in CORES or not rights_confirmed:
         raise HTTPException(422, 'Select a supported system and confirm upload rights')
     try:
         body = GameMetadata.model_validate_json(metadata)
-        safe_relative(entrypoint)
+        if entrypoint:
+            safe_relative(entrypoint)
     except ValueError:
         raise HTTPException(422, 'Invalid game metadata') from None
     file.file.seek(0, 2)
@@ -156,9 +157,10 @@ def upload_game(metadata: str = Form(..., max_length=10000), system: str = Form(
     asset = worker.call('POST', '/assets', raw=file.file, headers={
         'Content-Length': str(length),
         'X-Game-System': system, 'X-Game-Entrypoint': quote(entrypoint, safe=''),
+        'X-Game-Filename': quote((file.filename or 'game.zip').replace('\\', '/').split('/')[-1], safe=''),
     })
     game = DeveloperGame(id=uuid.uuid4().hex, owner_id=user.id, system=system,
-                         asset_key=asset['key'], asset_hash=asset['sha256'], entrypoint=entrypoint,
+                         asset_key=asset['key'], asset_hash=asset['sha256'], entrypoint=asset.get('entrypoint', entrypoint),
                          **body.model_dump())
     db.add(game)
     try:

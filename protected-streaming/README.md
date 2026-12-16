@@ -23,10 +23,10 @@ previews. Native link-cable modes and hardware-rendered cores are not qualified.
 - `frontend/src/features/developerShowcase`: portal, public showcase and remote
   video player; no emulator, ROM loader, state download or local fallback.
 
-Developer membership is additive, stored in `developer_profiles`, so assigning
-yourself Developer does not remove admin rights. An existing administrator uses
-the Portal's **Assign myself the Developer role** button; regular users cannot
-self-assign. Existing user roles are unchanged.
+Developer membership is additive, stored in `developer_profiles`. Administrators
+already have upload and test access through their signed-in account; there is no
+role-assignment step or user-ID field in the Portal. Regular users cannot
+self-assign Developer. Existing user roles are unchanged.
 
 ## Build and local checks
 
@@ -130,11 +130,13 @@ public listing is readable without login; playing still requires login.
 
 ## Owner test flow
 
-1. Sign in as your existing administrator, open `/developers`, assign yourself
-   Developer, then select one of the 16 system families.
-2. Upload an authorised ZIP, title/description, exact relative entrypoint,
-   optional HTTPS purchase link, and demo seconds (10–86400) or unlimited.
+1. Sign in as your existing administrator and open `/developers`.
+2. Choose an authorised game ZIP and its system. The title fills from the filename
+   and the server detects the launch file; no user ID or path is required.
+   Choose a demo length or unlimited play, plus an optional HTTPS purchase link.
    Uploads are private initially; related graphics/disk files are retained.
+   If the streaming service is offline, the Portal pauses uploads with an explicit
+   server-setup message rather than offering a form that cannot succeed.
    ZIP limits are 128 MiB uploaded, 512 MiB expanded and 4096 entries. Multi-disc
    dependencies must be relative and contained in the package. Large CD images
    exceeding these pilot limits are intentionally rejected.

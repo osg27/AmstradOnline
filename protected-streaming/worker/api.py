@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import threading
 import time
+import zipfile
 from urllib.parse import unquote
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -72,7 +73,8 @@ def cores():
 
 
 @app.post('/assets')
-async def upload(request: Request, x_game_system: str = Header(), x_game_entrypoint: str = Header()):
+async def upload(request: Request, x_game_system: str = Header(), x_game_entrypoint: str = Header(default=''),
+                 x_game_filename: str = Header(default='game.zip')):
     if x_game_system not in CORES:
         raise HTTPException(422, 'Unsupported system')
     if not upload_lock.acquire(blocking=False):
@@ -91,6 +93,20 @@ async def upload(request: Request, x_game_system: str = Header(), x_game_entrypo
                     raise HTTPException(413, 'Upload exceeds limit')
                 incoming.write(chunk)
             incoming.seek(0)
+            if x_game_system == 'arcade' and not x_game_entrypoint:
+                # Arcade cores load the named ROM-set ZIP itself. Wrap it on
+                # the server instead of making the uploader create nested ZIPs.
+                name = unquote(x_game_filename)
+                from app.protected.storage import safe_relative
+                safe_relative(name)
+                if '/' in name or not name.lower().endswith('.zip'):
+                    raise ValueError('Invalid archive name')
+                with tempfile.TemporaryFile(dir=root) as wrapper:
+                    with zipfile.ZipFile(wrapper, 'w') as package:
+                        with package.open(name, 'w') as target:
+                            shutil.copyfileobj(incoming, target, 65536)
+                    wrapper.seek(0)
+                    return await run_in_threadpool(package_zip, wrapper, root, name, ('zip',))
             return await run_in_threadpool(package_zip, incoming, root,
                                            unquote(x_game_entrypoint), CORES[x_game_system][2])
     except HTTPException:
