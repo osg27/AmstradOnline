@@ -12,10 +12,24 @@ flock -n 9 || { echo 'Protected streaming setup is already running'; exit 1; }
 
 export DEBIAN_FRONTEND=noninteractive
 packages=(python3 curl ca-certificates iptables iproute2)
-if ! command -v docker >/dev/null; then packages+=(docker.io); fi
 apt-get update -qq
 apt-get install -y --no-install-recommends "${packages[@]}"
+# A Docker client (or a compatibility wrapper) does not imply that the native
+# engine is installed. Refresh units first, then install the missing daemon.
+systemctl daemon-reload
+if [ "$(systemctl show docker.service -p LoadState --value)" = "not-found" ]; then
+  engine_package=docker.io
+  if dpkg-query -W -f='${Status}' docker-ce 2>/dev/null | grep -q 'install ok installed'; then
+    engine_package=docker-ce
+  fi
+  apt-get install -y --reinstall --no-install-recommends "$engine_package"
+  systemctl daemon-reload
+fi
 systemctl enable --now docker.service
+# All protected containers must use this VPS, never a saved remote CLI context.
+unset DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+export DOCKER_HOST=unix:///var/run/docker.sock
+docker info >/dev/null || { echo 'Local Docker Engine failed to start; protected setup stopped'; exit 1; }
 docker info --format '{{json .SecurityOptions}}' | grep -q seccomp || { echo 'Docker seccomp is required'; exit 1; }
 systemctl stop osg-protected-core-install.service 2>/dev/null || true
 systemctl stop osg-protected-health.timer osg-protected-worker.service 2>/dev/null || true
