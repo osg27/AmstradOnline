@@ -55,10 +55,10 @@ class Media:
         codec = os.environ.get('VIDEO_CODEC', 'h264')
         encoder = (f'x264enc tune=zerolatency speed-preset=ultrafast bitrate={bitrate} bframes=0 key-int-max=60 threads=1 '
                    '! video/x-h264,profile=constrained-baseline ! h264parse ! rtph264pay name=vpay config-interval=-1 pt=96 '
-                   '! application/x-rtp,media=video,encoding-name=H264,payload=96'
+                   '! capsfilter name=vcaps'
                    if codec == 'h264' else
                    f'vp8enc deadline=1 cpu-used=8 target-bitrate={bitrate * 1000} threads=1 keyframe-max-dist=60 '
-                   '! rtpvp8pay name=vpay pt=96 ! application/x-rtp,media=video,encoding-name=VP8,payload=96')
+                   '! rtpvp8pay name=vpay pt=96 ! capsfilter name=vcaps')
         self.pipeline = Gst.parse_launch(
             'webrtcbin name=rtc bundle-policy=max-bundle ice-transport-policy=relay '
             'appsrc name=video is-live=true format=time block=false max-buffers=2 leaky-type=downstream '
@@ -69,7 +69,11 @@ class Media:
             '! queue max-size-time=100000000 max-size-bytes=0 max-size-buffers=0 '
             '! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 '
             '! opusenc audio-type=restricted-lowdelay frame-size=10 bitrate=96000 complexity=3 '
-            '! rtpopuspay name=apay pt=97 ! application/x-rtp,media=audio,encoding-name=OPUS,payload=97 ! rtc.')
+            '! rtpopuspay name=apay pt=97 ! capsfilter name=acaps ! rtc.')
+        self.codec = 'H264' if codec == 'h264' else 'VP8'
+        self.negotiation = {}
+        self.set_payload('video', 96)
+        self.set_payload('audio', 97)
         self.rtc = self.pipeline.get_by_name('rtc')
         self.rtc.set_property('turn-server', turn)
         self.rtc.connect('on-data-channel', self.data_channel)
@@ -82,6 +86,42 @@ class Media:
         self.pipeline.get_bus().connect('message::error', self.error)
         self.pipeline.set_state(Gst.State.PLAYING)
         threading.Thread(target=self.pump, daemon=True).start()
+
+    def set_payload(self, kind, pt):
+        """Pin the RTP payload type. It must equal the browser's offered type or
+        webrtcbin never attaches the pad to the negotiated media section and the
+        stream blocks after its first packet."""
+        name = self.codec if kind == 'video' else 'OPUS'
+        caps = Gst.Caps.from_string(f'application/x-rtp,media={kind},encoding-name={name},payload={pt}')
+        self.pipeline.get_by_name(kind[0] + 'caps').set_property('caps', caps)
+        self.pipeline.get_by_name(kind[0] + 'pay').set_property('pt', pt)
+        self.negotiation[kind + '_pt'] = pt
+
+    def match_offer(self, sdp):
+        section, names, fmtp = '', {}, {}
+        for line in sdp.splitlines():
+            line = line.strip()
+            if line.startswith('m='):
+                section = line[2:].split()[0]
+            elif line.startswith('a=rtpmap:') and ' ' in line:
+                pt, name = line[9:].split(' ', 1)
+                names[(section, pt)] = name.upper()
+            elif line.startswith('a=fmtp:') and ' ' in line:
+                pt, params = line[7:].split(' ', 1)
+                fmtp[(section, pt)] = params.lower()
+        wanted = {'video': self.codec + '/', 'audio': 'OPUS/'}
+        for kind, prefix in wanted.items():
+            options = [pt for (sec, pt), name in names.items() if sec == kind and name.startswith(prefix)]
+            if kind == 'video' and self.codec == 'H264':
+                def rank(pt):
+                    params = fmtp.get(('video', pt), '')
+                    return ('packetization-mode=1' not in params, 'profile-level-id=42e01f' not in params,
+                            'profile-level-id=42' not in params)
+                options.sort(key=rank)
+            if not options:
+                self.fail('browser_lacks_' + kind + '_codec')
+                raise ValueError('codec not offered')
+            self.set_payload(kind, int(options[0]))
 
     def count_video(self, _pad, _info):
         self.video_packets += 1
@@ -244,6 +284,7 @@ class Media:
         if self.offered or request.get('type') != 'offer' or len(request.get('sdp', '')) > 65536:
             raise ValueError('Invalid or repeated offer')
         self.offered = True
+        self.match_offer(request['sdp'])
         result, sdp = GstSdp.SDPMessage.new()
         if GstSdp.sdp_message_parse_buffer(request['sdp'].encode(), sdp) != GstSdp.SDPResult.OK:
             raise ValueError('Invalid SDP')
@@ -266,7 +307,10 @@ class Media:
                 raise ValueError('ICE gathering failed')
             time.sleep(.01)
         local = self.rtc.get_property('local-description')
-        return {'type': 'answer', 'sdp': local.sdp.as_text()}
+        text = local.sdp.as_text()
+        self.negotiation['answer'] = [l.strip() for l in text.splitlines() if l.startswith('m=')
+                                      or l.strip() in ('a=sendonly', 'a=recvonly', 'a=sendrecv', 'a=inactive')]
+        return {'type': 'answer', 'sdp': text}
 
     def status(self):
         h = struct.unpack_from('<16I', self.mapping)
@@ -283,7 +327,7 @@ class Media:
                 'video_packets': self.video_packets, 'audio_packets': self.audio_packets,
                 'width': h[3], 'height': h[4], 'fps': h[5] / 1000, 'audio_rate': h[6],
                 'connection_state': nick('connection-state'), 'ice_state': nick('ice-connection-state'),
-                'signaling_state': nick('signaling-state')}
+                'signaling_state': nick('signaling-state'), 'negotiation': self.negotiation}
 
 
 def main():

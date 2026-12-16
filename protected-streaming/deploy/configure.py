@@ -84,7 +84,7 @@ def configure(config_root, data_root, app_dir, public_ip, api_gid):
         'PROTECTED_ACCESS_SCOPE': 'admin-only',
         'PROTECTED_MEDIA_NETWORK': 'osg-protected-media',
         'PROTECTED_TURN_URI': 'turn://osg:' + state['turn_password'] + '@' + relay + ':3478',
-        'PROTECTED_VIDEO_QUALITY': '480p', 'PROTECTED_VIDEO_CODEC': 'h264', 'PROTECTED_VIDEO_KBPS': '2500',
+        'PROTECTED_VIDEO_QUALITY': '480p', 'PROTECTED_VIDEO_CODEC': 'vp8', 'PROTECTED_VIDEO_KBPS': '2500',
     }
     # Operator quality/relay overrides survive updates; generated credentials and
     # roots remain managed. No manual settings are needed for the default route.

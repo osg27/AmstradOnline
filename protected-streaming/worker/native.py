@@ -108,7 +108,7 @@ class NativeSupervisor(Supervisor):
         entry['media'] = process
         config = {'TURN_URI': turn, 'VIDEO_KBPS': str(max(250, min(8000, int(os.environ.get('PROTECTED_VIDEO_KBPS', '2500'))))),
                   'MAX_HEIGHT': '0' if os.environ.get('PROTECTED_VIDEO_QUALITY') == 'native' else '480',
-                  'VIDEO_CODEC': 'vp8' if os.environ.get('PROTECTED_VIDEO_CODEC') == 'vp8' else 'h264'}
+                  'VIDEO_CODEC': 'h264' if os.environ.get('PROTECTED_VIDEO_CODEC') == 'h264' else 'vp8'}
         process.stdin.write(json.dumps(config).encode() + b'\n'); process.stdin.flush()
 
     def runner_alive(self, sid):
