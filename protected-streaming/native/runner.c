@@ -35,6 +35,7 @@ static unsigned latest_width, latest_height;
 static volatile sig_atomic_t stopping;
 static struct retro_keyboard_callback keyboard;
 static struct retro_disk_control_callback disks;
+static unsigned controller_devices[2]={RETRO_DEVICE_JOYPAD,RETRO_DEVICE_JOYPAD};
 static struct { char key[128], value[256]; } options[256];
 static unsigned option_count;
 static const char *system_dir="/bios", *save_dir="/scratch", *content_dir="/content";
@@ -80,8 +81,17 @@ static bool environment(unsigned command,void *data) {
     case RETRO_ENVIRONMENT_GET_INPUT_MAX_USERS: *(unsigned*)data=2;return true;
     case RETRO_ENVIRONMENT_GET_INPUT_DEVICE_CAPABILITIES:
         *(uint64_t*)data=(1ull<<RETRO_DEVICE_JOYPAD)|(1ull<<RETRO_DEVICE_MOUSE)|(1ull<<RETRO_DEVICE_KEYBOARD)|(1ull<<RETRO_DEVICE_ANALOG);return true;
+    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO: {
+        const struct retro_controller_info *ports=data;
+        for(unsigned port=0;port<2&&ports&&ports[port].types;port++) {
+            if(ports[port].num_types>32)return false;
+            for(unsigned n=0;n<ports[port].num_types;n++) {
+                unsigned id=ports[port].types[n].id;
+                if((id&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD) {controller_devices[port]=id;break;}
+            }
+        }return true;
+    }
     case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
-    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
     case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME: return true;
     case RETRO_ENVIRONMENT_SET_GEOMETRY: return true;
     case RETRO_ENVIRONMENT_SHUTDOWN: stopping=1;return true;
@@ -216,6 +226,9 @@ int main(int argc,char **argv) {
         rewind(f);content=malloc(length);if(!content)return 4;
         if(fread(content,1,length,f)!=(size_t)length)return 4;fclose(f);game.data=content;game.size=length;}
     if(!retro_load_game(&game))return 4;
+    void (*set_controller)(unsigned,unsigned)=NULL;
+    *(void**)(&set_controller)=dlsym(core,"retro_set_controller_port_device");
+    if(set_controller)for(unsigned port=0;port<2;port++)set_controller(port,controller_devices[port]);
     struct retro_system_av_info av={0};retro_get_system_av_info(&av);
     if(!isfinite(av.timing.fps)||av.timing.fps<45||av.timing.fps>65||!isfinite(av.timing.sample_rate)||av.timing.sample_rate<8000||av.timing.sample_rate>192000)return 4;
     header[5]=(uint32_t)llround(av.timing.fps*1000);header[6]=(uint32_t)av.timing.sample_rate;

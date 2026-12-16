@@ -1,5 +1,5 @@
 FROM debian:bookworm-slim AS build
-RUN apt-get update && apt-get install -y --no-install-recommends cmake gcc libc6-dev make python3 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends cmake gcc libc6-dev make python3 zlib1g-dev libpng-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY protected-streaming/native /src
 RUN cmake /src -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON && cmake --build . -j2
@@ -8,7 +8,9 @@ FROM build AS test
 COPY protected-streaming/tests/native_smoke.py /test.py
 RUN python3 /test.py /build/osg-runner /build/osg_test_libretro.so && OSG_TEST_HZ=50 python3 /test.py /build/osg-runner /build/osg_test_libretro.so
 
-FROM gcr.io/distroless/base-debian12:nonroot
+FROM gcr.io/distroless/cc-debian12:nonroot
 COPY --from=build /build/osg-runner /usr/local/bin/osg-runner
+COPY --from=build /lib/x86_64-linux-gnu/libz.so.1 /lib/x86_64-linux-gnu/libz.so.1
+COPY --from=build /lib/x86_64-linux-gnu/libpng16.so.16 /lib/x86_64-linux-gnu/libpng16.so.16
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/osg-runner"]

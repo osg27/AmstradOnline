@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { API_BASE_URL, apiFetch } from '../../api/client';
 import './showcase.css';
+import { buildRtcConfig } from '../../utils/webrtc';
 
 const endpoint = (id) => `/auth/developers/sessions/${encodeURIComponent(id)}`;
 const KEY_CODES = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, Space: 32,
@@ -29,6 +30,7 @@ export default function RemotePlayer() {
   const [error, setError] = useState('');
   const [active, setActive] = useState(false);
   const [captured, setCaptured] = useState(false);
+  const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const capturedRef = useRef(false);
   const held = useRef(new Set());
 
@@ -61,6 +63,10 @@ export default function RemotePlayer() {
         credentials: 'include', headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` } }).catch(() => {});
     };
   }, [sessionId]);
+
+  useEffect(() => {
+    if (state?.id && !connection.current && !['expired', 'closed', 'failed'].includes(state.status)) connect();
+  }, [state?.id]);
 
   const send = (message, ordered = false) => {
     const channel = ordered ? reliable.current : controls.current;
@@ -115,11 +121,11 @@ export default function RemotePlayer() {
   async function connect() {
     if (connection.current) return;
     setActive(true); setError('');
-    const peer = new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
+    const peer = new RTCPeerConnection({ ...buildRtcConfig(), bundlePolicy: 'max-bundle' });
     connection.current = peer;
     const stream = new MediaStream();
     video.current.srcObject = stream;
-    peer.ontrack = ({ track }) => { stream.addTrack(track); video.current?.play().catch(() => {}); };
+    peer.ontrack = ({ track }) => { stream.addTrack(track); video.current?.play().catch(() => setPlaybackBlocked(true)); };
     peer.onconnectionstatechange = () => {
       if (peer.connectionState === 'failed') setError('The protected stream disconnected. Return to the showcase to retry.');
     };
@@ -140,6 +146,9 @@ export default function RemotePlayer() {
         method: 'POST', body: JSON.stringify({ type: 'offer', sdp: peer.localDescription.sdp }),
       });
       await peer.setRemoteDescription(answer);
+      capturedRef.current = true;
+      setCaptured(true);
+      video.current?.focus();
     } catch (e) {
       setError(e.message); peer.close();
       await apiFetch(endpoint(sessionId), { method: 'DELETE' }).catch(() => {});
@@ -158,6 +167,7 @@ export default function RemotePlayer() {
         onMouseDown={(event) => { if (capturedRef.current) send({ type: 'mouse', x: 0, y: 0, buttons: event.buttons & 7 }, true); }}
         onMouseUp={(event) => { if (capturedRef.current) send({ type: 'mouse', x: 0, y: 0, buttons: event.buttons & 7 }, true); }} />
       {!active && !ended && <button className="developer-start" onClick={connect}>Start video and audio</button>}
+      {playbackBlocked && !ended && <button className="developer-start" onClick={() => video.current?.play().then(() => setPlaybackBlocked(false)).catch(() => {})}>Enable video and sound</button>}
     </div>
     <p>{captured ? 'Keyboard, mouse and gamepads are active.' : 'Click the video to activate controls.'}</p>
     <div className="developer-actions"><button onClick={release}>Release controls</button><button onClick={() => video.current?.requestFullscreen?.()}>Full screen</button>

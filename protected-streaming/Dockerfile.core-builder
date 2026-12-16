@@ -1,0 +1,4 @@
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential git ca-certificates python3 cmake pkg-config zlib1g-dev libpng-dev nasm bison flex perl libsdl2-dev libgl1-mesa-dev libasound2-dev && rm -rf /var/lib/apt/lists/*
+COPY protected-streaming/deploy/build_core.py /builder.py
+ENTRYPOINT ["python3", "/builder.py"]

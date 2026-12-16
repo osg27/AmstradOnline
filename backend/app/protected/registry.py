@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 CORES = {
-    'cpc': ('Caprice32', 'cap32', ('dsk', 'cdt', 'sna')),
+    'cpc': ('Caprice32', 'cap32', ('dsk', 'cdt', 'sna', 'm3u')),
     'spectrum': ('Fuse', 'fuse', ('tap', 'tzx', 'z80', 'sna', 'szx')),
     'c64': ('VICE', 'vice_x64', ('d64', 't64', 'tap', 'prg', 'crt')),
     'msx': ('blueMSX', 'bluemsx', ('rom', 'mx1', 'mx2', 'dsk', 'cas', 'm3u')),
@@ -26,12 +26,13 @@ ALIASES = {'cpc_party': 'cpc', 'amiga_aga': 'amiga', 'amiga_link': 'amiga',
 GATES = ('compatibility_tested', 'security_tested', 'commercial_use_approved', 'bios_use_approved')
 
 
-def approved_build(system, manifest, core_root):
+def approved_build(system, manifest, core_root, allow_admin_test=False):
     """Fail closed on absent attestations, unsupported interfaces or changed files."""
     if system not in CORES or system in ALIASES:
         raise ValueError('Unsupported protected system')
     entry = manifest.get(system, {})
-    if not all(entry.get(gate) is True for gate in GATES):
+    gates = [gate for gate in GATES if not (gate == 'commercial_use_approved' and allow_admin_test and entry.get('admin_test_only') is True)]
+    if not all(entry.get(gate) is True for gate in gates):
         raise ValueError('Core compatibility, security and licensing approval required')
     # Native link modes need a separate implementation and qualification.
     if not entry.get('evidence') or not entry.get('reviewer'):

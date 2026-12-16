@@ -4,3 +4,5 @@ patches/hatari-*.patch -text
 tools/hatari-build/build-core.sh text eol=lf
 tools/hatari-build/Dockerfile text eol=lf
 protected-streaming/*.sh text eol=lf
+scripts/setup-protected-streaming.sh text eol=lf
+scripts/deploy-vps.sh text eol=lf

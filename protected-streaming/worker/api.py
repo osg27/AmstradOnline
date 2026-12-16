@@ -12,7 +12,7 @@ from urllib.parse import unquote
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
-from app.protected.registry import CORES
+from app.protected.registry import CORES, load_manifest
 from app.protected.storage import MAX_UPLOAD, package_zip, asset_path, private_root
 from worker.supervisor import Supervisor
 
@@ -45,6 +45,7 @@ class Start(BaseModel):
     asset_key: str = Field(pattern=r'^[a-f0-9]{32}$')
     asset_hash: str = Field(pattern=r'^[a-f0-9]{64}$')
     demo_seconds: int | None = Field(default=300, ge=10, le=86400)
+    admin_test: bool = False
 
 
 class Offer(BaseModel):
@@ -61,13 +62,15 @@ def cores():
         if time.monotonic() < readiness_cache[0]:
             return {'cores': readiness_cache[1]}
         result = []
+        manifest = load_manifest(os.environ.get('PROTECTED_CORE_MANIFEST', '/etc/osg-protected/cores.json'))
         for system, spec in CORES.items():
             try:
-                supervisor.qualification(system)
+                supervisor.qualification(system, admin_test=True)
                 available = True
             except Exception:
                 available = False
-            result.append({'system': system, 'name': spec[0], 'available': available})
+            result.append({'system': system, 'name': spec[0], 'available': available,
+                           'reason': '' if available else manifest.get(system, {}).get('unavailable_reason', 'Installing or testing')})
         readiness_cache = (time.monotonic() + 30, result)
         return {'cores': result}
 

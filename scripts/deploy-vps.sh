@@ -117,8 +117,21 @@ EOF
 
 cd "$APP_DIR"
 
+# Stop only the protected installer's optional background builds before updating
+# the source tree; ordinary games and the website keep running during setup.
+systemctl stop osg-protected-core-install.service 2>/dev/null || true
+
 log "Pulling latest code"
-git pull
+repo_owner="$(stat -c %U "$APP_DIR/.git")"
+if [ "$EUID" -eq 0 ] && [ "$repo_owner" != root ]; then
+  runuser -u "$repo_owner" -- git -C "$APP_DIR" pull --ff-only
+else
+  git pull --ff-only
+fi
+
+log "Setting up protected native streaming for administrator testing"
+bash "$APP_DIR/scripts/setup-protected-streaming.sh"
+export VITE_DEVELOPER_SHOWCASE_ENABLED=0
 
 if [ -d "$FRONTEND_DIR" ]; then
   log "Building frontend"
@@ -171,9 +184,9 @@ done
 
 if command -v docker >/dev/null 2>&1 && [ -f "$APP_DIR/docker-compose.yml" ]; then
   cd "$APP_DIR"
-  if docker compose ps >/dev/null 2>&1; then
+  if [ -n "$(docker compose ps -q 2>/dev/null)" ]; then
     log "Docker Compose detected, rebuilding containers"
-    docker compose up --build -d
+    docker compose -f docker-compose.yml -f protected-streaming/backend.override.yml up --build -d
     restarted=1
   fi
 fi

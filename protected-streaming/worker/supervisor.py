@@ -47,9 +47,10 @@ class Supervisor:
             if path.parent == self.root and path.is_dir() and not path.is_symlink():
                 shutil.rmtree(path)
 
-    def qualification(self, system):
+    def qualification(self, system, admin_test=False):
         manifest = load_manifest(os.environ.get('PROTECTED_CORE_MANIFEST', '/etc/osg-protected/cores.json'))
-        build = approved_build(system, manifest, os.environ.get('PROTECTED_CORE_ROOT', '/var/lib/osg-protected/cores'))
+        build = approved_build(system, manifest, os.environ.get('PROTECTED_CORE_ROOT', '/var/lib/osg-protected/cores'),
+                               allow_admin_test=admin_test and os.environ.get('PROTECTED_ACCESS_SCOPE') == 'admin-only')
         bios_root = Path(os.environ.get('PROTECTED_BIOS_ROOT', '/var/lib/osg-protected/bios')).resolve()
         bios = (bios_root / system).resolve()
         if bios.parent != bios_root or not bios.is_dir():
@@ -86,7 +87,7 @@ class Supervisor:
             sid = request['id']
             if not KEY.fullmatch(sid) or self.db.execute('SELECT 1 FROM sessions WHERE id=?', (sid,)).fetchone():
                 raise ValueError('Invalid or reused session ID')
-            build = self.qualification(request['system'])
+            build = self.qualification(request['system'], admin_test=request.get('admin_test', False))
             content = asset_path(os.environ['PROTECTED_ASSET_ROOT'], request['asset_key'])
             manifest = json.loads((content / '.osg-manifest.json').read_text())
             if manifest['sha256'] != request['asset_hash']:

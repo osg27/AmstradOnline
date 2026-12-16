@@ -8,6 +8,8 @@ describe('simple developer upload flow', () => {
     expect(source).not.toContain('Assign myself');
     expect(source).toContain('detected automatically');
     expect(source).toContain('SYSTEM_NAMES[c.system]');
+    expect(source).toContain('const session = await apiFetch');
+    expect(source).toContain(': "Play"');
   });
   it('blocks doomed uploads and skips session requests when the worker is offline', () => {
     expect(source).toContain('me.admin && !health?.reachable');

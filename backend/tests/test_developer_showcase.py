@@ -99,6 +99,18 @@ class PackagingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 approved_build('nes', {'nes': entry}, root)
 
+    def test_private_admin_core_scope_does_not_enable_public_commercial_use(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as root:
+            Path(root, 'test_libretro.so').write_bytes(b'fixture')
+            entry = dict(library='test_libretro.so', sha256=hashlib.sha256(b'fixture').hexdigest(),
+                         reviewer='test', evidence='test', admin_test_only=True)
+            entry.update({gate: True for gate in GATES})
+            entry['commercial_use_approved'] = False
+            with self.assertRaises(ValueError):
+                approved_build('nes', {'nes': entry}, root)
+            self.assertIn('path', approved_build('nes', {'nes': entry}, root, allow_admin_test=True))
+
     def test_input_protocol_is_bounded_and_not_a_command_channel(self):
         self.assertEqual(len(input_event({'type': 'key', 'key': 97, 'down': 1})), 16)
         self.assertEqual(len(input_event({'type': 'pad', 'port': 0, 'buttons': 256, 'axis': 0, 'value': -32767})), 32)
@@ -130,7 +142,7 @@ class APITests(unittest.TestCase):
         app.dependency_overrides[routes.get_current_user] = lambda: self.user
         app.dependency_overrides[routes.optional_user] = lambda: self.user
         self.client = TestClient(app)
-        self.enabled = patch.dict(os.environ, {'DEVELOPER_SHOWCASE_ENABLED': '1'})
+        self.enabled = patch.dict(os.environ, {'DEVELOPER_SHOWCASE_ENABLED': '1', 'PROTECTED_ADMIN_ONLY': '0'})
         self.enabled.start()
         self.worker = patch.object(routes.worker, 'call')
         self.call = self.worker.start()
@@ -158,6 +170,14 @@ class APITests(unittest.TestCase):
             for user in (self.owner, self.other, None):
                 self.user = user
                 self.assertEqual(self.client.get('/auth/developers/games').status_code, 404)
+
+    def test_admin_only_mode_blocks_every_non_admin_even_if_public_flag_is_set(self):
+        with patch.dict(os.environ, {'DEVELOPER_SHOWCASE_ENABLED': '1', 'PROTECTED_ADMIN_ONLY': '1'}):
+            self.user = self.owner
+            self.assertEqual(self.client.get('/auth/developers/games').status_code, 404)
+            self.assertEqual(self.client.post('/auth/developers/sessions', json={'game_id': 'a'*32}).status_code, 404)
+            self.user = self.admin
+            self.assertEqual(self.client.get('/auth/developers/me').status_code, 200)
 
     def test_admin_health_reports_missing_worker_without_claiming_playback_ready(self):
         from fastapi import HTTPException

@@ -26,7 +26,7 @@ def optional_user(authorization: str | None = Header(default=None), db=Depends(g
 
 def feature(user=Depends(optional_user)):
     # Public rollout is independent from authenticated administrator testing.
-    if not worker.enabled() and not (user and is_admin_user(user)):
+    if (worker.admin_only() or not worker.enabled()) and not (user and is_admin_user(user)):
         raise HTTPException(404, 'Developer Showcase is disabled')
 
 
@@ -123,7 +123,8 @@ def cores():
     except HTTPException:
         states = {}
     return {'cores': [{'system': key, 'name': value[0], 'extensions': value[2],
-                       'available': states.get(key, {}).get('available') is True}
+                       'available': states.get(key, {}).get('available') is True,
+                       'reason': states.get(key, {}).get('reason', '')}
                       for key, value in CORES.items()]}
 
 
@@ -141,7 +142,7 @@ def portal(user=Depends(require_developer), db=Depends(get_db)):
 def upload_game(metadata: str = Form(..., max_length=10000), system: str = Form(...),
                 entrypoint: str = Form('', max_length=512), rights_confirmed: bool = Form(False),
                 file: UploadFile = File(...), user=Depends(require_developer), db=Depends(get_db)):
-    if system not in CORES or not rights_confirmed:
+    if system not in CORES or not (rights_confirmed or is_admin_user(user)):
         raise HTTPException(422, 'Select a supported system and confirm upload rights')
     try:
         body = GameMetadata.model_validate_json(metadata)
@@ -212,6 +213,7 @@ def start_session(body: SessionRequest, user=Depends(get_current_user), db=Depen
         state = worker.call('POST', '/sessions', {
             'id': session.id, 'system': game.system, 'asset_key': game.asset_key,
             'asset_hash': game.asset_hash, 'demo_seconds': game.demo_seconds,
+            'admin_test': is_admin_user(user),
         })
     except HTTPException:
         session.status = 'failed'

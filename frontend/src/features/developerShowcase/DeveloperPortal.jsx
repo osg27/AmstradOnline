@@ -14,7 +14,10 @@ export default function DeveloperPortal() {
   const navigate = useNavigate();
   async function refresh() {
     const roles = await apiFetch(base + '/me'); setMe(roles);
-    setCores((await apiFetch(base + '/cores')).cores);
+    const availableCores = (await apiFetch(base + '/cores')).cores;
+    setCores(availableCores);
+    setSelected(current => availableCores.some(c => c.system === current && c.available)
+      ? current : availableCores.find(c => c.available)?.system || current);
     if (roles.developer) setGames((await apiFetch(base + '/portal')).games);
     if (roles.admin) {
       const status = await apiFetch(base + '/admin/health'); setHealth(status);
@@ -24,7 +27,11 @@ export default function DeveloperPortal() {
       } else setSessions([]);
     }
   }
-  useEffect(() => { refresh().catch(e => setError(e.message)); }, []);
+  useEffect(() => {
+    refresh().catch(e => setError(e.message));
+    const timer = setInterval(() => refresh().catch(() => {}), 30000);
+    return () => clearInterval(timer);
+  }, []);
   async function action(task) {
     setBusy(true); setError(''); setMessage('');
     try { await task(); await refresh(); } catch (e) { setError(e.message); }
@@ -36,7 +43,9 @@ export default function DeveloperPortal() {
       const data = new FormData(form);
       data.set('metadata', JSON.stringify({ title: data.get('title'), description: data.get('description'),
         purchase_url: data.get('purchase_url'), demo_seconds: Number(data.get('demo_seconds')) || null, published: false }));
-      await apiFetch(base + '/games', { method: 'POST', body: data }); form.reset(); setMessage('Game uploaded privately. You can preview it once its core is approved.');
+      const game = await apiFetch(base + '/games', { method: 'POST', body: data });
+      const session = await apiFetch(base + '/sessions', { method: 'POST', body: JSON.stringify({ game_id: game.id }) });
+      navigate(`/developer-play/${session.id}`);
     });
   }
   async function play(game) {
@@ -59,21 +68,21 @@ export default function DeveloperPortal() {
     </form>{admin && <button disabled={busy} onClick={() => action(() => apiFetch(base + '/games/' + game.id + '/approve', { method: 'POST' }))}>Approve game and listing</button>}</article>;
   return <main className="developer-shell"><nav><Link to="/developers/showcase">← Showcase preview</Link><Link to="/lobby">Old Style Gaming</Link></nav>
     <h1>Developer Portal</h1>{error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-    {health && <section><h2>Admin testing</h2><p>{health.public_enabled ? 'Public rollout enabled' : 'Admin-only testing · public Showcase remains closed'}</p>
+    {health && <details open={!health.reachable}><summary>Server status</summary><section><h2>Admin testing</h2><p>{health.public_enabled ? 'Public rollout enabled' : 'Admin-only testing · public Showcase remains closed'}</p>
       <p role="status">{health.reachable ? `${health.ready_systems} systems ready for testing` : "Game testing is not ready on this server yet."}</p>
-      {!health.reachable && <p>The streaming service still needs server setup. Uploads are paused until it is connected; changing your account or game settings will not fix this.</p>}</section>}
+      {!health.reachable && <p>The streaming service is not connected yet. Deploy the latest server update to finish automatic setup.</p>}</section></details>}
     {me && !me.developer && <p>A site administrator must assign you the Developer role before uploading.</p>}
     {me?.developer && <><section><h2>Add a game to test</h2><p>Choose your game ZIP and its system. The launch file is detected automatically.</p><form onSubmit={upload}><fieldset disabled={busy || (me.admin && !health?.reachable)}>
-      <label>Game title<input name="title" required maxLength="120" /></label><label>Description<textarea name="description" maxLength="4000" /></label>
-      <label>System<select name="system" value={selected} onChange={e => setSelected(e.target.value)}>{cores.map(c => <option key={c.system} value={c.system}>{SYSTEM_NAMES[c.system] || c.system}</option>)}</select></label>
+      <details><summary>Game details (optional)</summary><label>Game title<input name="title" required maxLength="120" /></label><label>Description<textarea name="description" maxLength="4000" /></label></details>
+      <label>System<select name="system" value={selected} onChange={e => setSelected(e.target.value)}>{cores.map(c => <option key={c.system} value={c.system} disabled={!c.available}>{SYSTEM_NAMES[c.system] || c.system}{!c.available ? ' (setup pending)' : ''}</option>)}</select></label>
       <label>Game ZIP<input name="file" type="file" accept=".zip" required onChange={event => { const title = event.currentTarget.form.elements.namedItem("title"); if (!title.value) title.value = (event.target.files[0]?.name || "").replace(/\.zip$/i, "").replace(/_/g, " "); }} /></label>
 
 
       <label>Demo length<select name="demo_seconds" defaultValue="300"><option value="60">1 minute</option><option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="0">Unlimited</option></select></label>
 
       <label>Purchase URL<input name="purchase_url" type="url" pattern="https://.*" placeholder="https://your-store.example/game" /></label>
-      <label><input name="rights_confirmed" type="checkbox" value="true" required /> I am authorised to upload and stream this game.</label>
-      <button disabled={busy}>{busy ? "Uploading..." : "Upload game"}</button>
+      {!me.admin && <label><input name="rights_confirmed" type="checkbox" value="true" required /> I am authorised to upload and stream this game.</label>}
+      <button disabled={busy || !cores.some(c => c.system === selected && c.available)}>{busy ? "Preparing game..." : "Play"}</button>
     </fieldset></form></section><h2>Your games</h2><div className="developer-grid">{games.map(g => card(g))}</div></>}
     <details><summary>System readiness</summary><section><div className="developer-grid">{cores.map(c => <p key={c.system}><strong>{c.system}</strong> · {c.name}<br />{c.available ? 'Approved build installed' : 'Unavailable pending build, compatibility, security and license approval'}</p>)}</div></section></details>
     {me?.admin && <><h2>Admin review and testing</h2><div className="developer-grid">{review.map(g => card(g, true))}</div>

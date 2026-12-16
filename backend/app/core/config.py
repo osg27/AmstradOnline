@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     SMTP_FROM_NAME: str = "Old Style Gaming"
     RETROACHIEVEMENTS_API_KEY: SecretStr = SecretStr("")
     DEVELOPER_SHOWCASE_ENABLED: bool = False
+    PROTECTED_ADMIN_ONLY: bool = True
     PROTECTED_WORKER_URL: str = ''
     PROTECTED_WORKER_TOKEN: SecretStr = SecretStr('')
 
