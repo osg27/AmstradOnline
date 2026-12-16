@@ -94,14 +94,14 @@ class Supervisor:
                 raise ValueError('Content revision mismatch')
             runtime = self.root / ('session-' + sid)
             runtime.mkdir(mode=0o750)
-            os.chown(runtime, 0, 65532)
+            os.chown(runtime, 0, int(os.environ.get('PROTECTED_IPC_GID', '65532')))
             frames = runtime / 'frames'
             with frames.open('wb') as handle:
                 handle.truncate(MAP_SIZE)
-            os.chown(frames, 0, 65532)
+            os.chown(frames, 0, int(os.environ.get('PROTECTED_IPC_GID', '65532')))
             os.chmod(frames, 0o660)
             os.mkfifo(runtime / 'input', 0o660)
-            os.chown(runtime / 'input', 0, 65532)
+            os.chown(runtime / 'input', 0, int(os.environ.get('PROTECTED_IPC_GID', '65532')))
             os.chmod(runtime / 'input', 0o660)
             (runtime / 'options').write_text(''.join(k + '=' + v + '\n' for k, v in build['options'].items()))
             os.chmod(runtime / 'options', 0o644)
@@ -121,40 +121,45 @@ class Supervisor:
                      'ipc_lock': threading.Lock()}
             self.active[sid] = entry
             try:
-                runner = ['run', '-d', *self.common('osg-run-' + sid, 2, '1024m'), '--network', 'none',
-                          '--tmpfs', '/scratch:rw,noexec,nosuid,nodev,size=64m,uid=65532,gid=65532',
-                          '--mount', f'type=bind,src={content},dst=/content,readonly',
-                          '--mount', f'type=bind,src={build["path"]},dst=/core.so,readonly',
-                          '--mount', f'type=bind,src={build["bios"]},dst=/bios,readonly',
-                          '--mount', f'type=bind,src={frames},dst=/runtime/frames',
-                          '--mount', f'type=bind,src={runtime / "input"},dst=/runtime/input,readonly',
-                          '--mount', f'type=bind,src={runtime / "options"},dst=/runtime/options,readonly',
-                          '--mount', f'type=bind,src={runtime / "lease"},dst=/runtime/lease,readonly',
-                          os.environ.get('PROTECTED_RUNNER_IMAGE', 'osg-protected-runner:dev'),
-                          '/core.so', '/content/' + manifest['entrypoint'],
-                          '/runtime/frames', '/runtime/input']
-                self.docker(*runner)
-                turn = os.environ.get('PROTECTED_TURN_URI', '')
-                if not turn.startswith(('turn://', 'turns://')):
-                    raise ValueError('Private relay configuration required')
-                media = ['docker', 'run', '--rm', '-i', *self.common('osg-media-' + sid, 1, '384m'),
-                         '--network', os.environ.get('PROTECTED_MEDIA_NETWORK', 'osg-protected-media'),
-                         '--mount', f'type=bind,src={frames},dst=/runtime/frames,readonly',
-                         '--mount', f'type=bind,src={runtime / "input"},dst=/runtime/input',
-                         '--mount', f'type=bind,src={runtime / "lease"},dst=/runtime/lease,readonly',
-                         '-e', 'TURN_URI', '-e', 'VIDEO_KBPS', '-e', 'MAX_HEIGHT', '-e', 'VIDEO_CODEC',
-                         os.environ.get('PROTECTED_MEDIA_IMAGE', 'osg-protected-media:dev')]
-                env = {**os.environ, 'TURN_URI': turn,
-                       'VIDEO_KBPS': str(max(250, min(8000, int(os.environ.get('PROTECTED_VIDEO_KBPS', '2500'))))),
-                       'MAX_HEIGHT': '0' if os.environ.get('PROTECTED_VIDEO_QUALITY') == 'native' else '480',
-                       'VIDEO_CODEC': 'vp8' if os.environ.get('PROTECTED_VIDEO_CODEC') == 'vp8' else 'h264'}
-                entry['media'] = subprocess.Popen(media, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                                   stderr=subprocess.DEVNULL, env=env, bufsize=0)
+                self.launch(sid, entry, content, build, manifest)
                 # Readiness is checked by monitor and bounded by startup timeout.
                 return self.status(sid)
             except Exception:
                 self.stop(sid, 'failed')
                 raise
+
+    def launch(self, sid, entry, content, build, manifest):
+        runtime = entry['runtime']
+        frames = runtime / 'frames'
+        runner = ['run', '-d', *self.common('osg-run-' + sid, 2, '1024m'), '--network', 'none',
+                  '--tmpfs', '/scratch:rw,noexec,nosuid,nodev,size=64m,uid=65532,gid=65532',
+                  '--mount', f'type=bind,src={content},dst=/content,readonly',
+                  '--mount', f'type=bind,src={build["path"]},dst=/core.so,readonly',
+                  '--mount', f'type=bind,src={build["bios"]},dst=/bios,readonly',
+                  '--mount', f'type=bind,src={frames},dst=/runtime/frames',
+                  '--mount', f'type=bind,src={runtime / "input"},dst=/runtime/input,readonly',
+                  '--mount', f'type=bind,src={runtime / "options"},dst=/runtime/options,readonly',
+                  '--mount', f'type=bind,src={runtime / "lease"},dst=/runtime/lease,readonly',
+                  os.environ.get('PROTECTED_RUNNER_IMAGE', 'osg-protected-runner:dev'),
+                  '/core.so', '/content/' + manifest['entrypoint'],
+                  '/runtime/frames', '/runtime/input']
+        self.docker(*runner)
+        turn = os.environ.get('PROTECTED_TURN_URI', '')
+        if not turn.startswith(('turn://', 'turns://')):
+            raise ValueError('Private relay configuration required')
+        media = ['docker', 'run', '--rm', '-i', *self.common('osg-media-' + sid, 1, '384m'),
+                 '--network', os.environ.get('PROTECTED_MEDIA_NETWORK', 'osg-protected-media'),
+                 '--mount', f'type=bind,src={frames},dst=/runtime/frames,readonly',
+                 '--mount', f'type=bind,src={runtime / "input"},dst=/runtime/input',
+                 '--mount', f'type=bind,src={runtime / "lease"},dst=/runtime/lease,readonly',
+                 '-e', 'TURN_URI', '-e', 'VIDEO_KBPS', '-e', 'MAX_HEIGHT', '-e', 'VIDEO_CODEC',
+                 os.environ.get('PROTECTED_MEDIA_IMAGE', 'osg-protected-media:dev')]
+        env = {**os.environ, 'TURN_URI': turn,
+               'VIDEO_KBPS': str(max(250, min(8000, int(os.environ.get('PROTECTED_VIDEO_KBPS', '2500'))))),
+               'MAX_HEIGHT': '0' if os.environ.get('PROTECTED_VIDEO_QUALITY') == 'native' else '480',
+               'VIDEO_CODEC': 'vp8' if os.environ.get('PROTECTED_VIDEO_CODEC') == 'vp8' else 'h264'}
+        entry['media'] = subprocess.Popen(media, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                           stderr=subprocess.DEVNULL, env=env, bufsize=0)
 
     def exchange(self, entry, message, timeout=20):
         process = entry['media']
@@ -214,15 +219,18 @@ class Supervisor:
             remaining = max(0, int(entry['expiry'] - time.monotonic())) if entry and entry['expiry'] else None
             return {'id': sid, 'status': status, 'expires_at': expiry, 'remaining_seconds': remaining}
 
+    def cleanup(self, sid):
+        # Never release admission until both containers are removed.
+        for prefix in ('osg-media-', 'osg-run-'):
+            result = self.docker('rm', '-f', prefix + sid, check=False)
+            if result.returncode and self.docker('ps', '-aq', '--filter', 'name=^/' + prefix + sid + '$').stdout.strip():
+                raise RuntimeError('Container cleanup incomplete')
+
     def stop(self, sid, status='closed'):
         with self.lock:
             entry = self.active.get(sid)
             if entry:
-                # Never release admission until both containers are removed.
-                for prefix in ('osg-media-', 'osg-run-'):
-                    result = self.docker('rm', '-f', prefix + sid, check=False)
-                    if result.returncode and self.docker('ps', '-aq', '--filter', 'name=^/' + prefix + sid + '$').stdout.strip():
-                        raise RuntimeError('Container cleanup incomplete')
+                self.cleanup(sid)
                 process = entry['media']
                 if process:
                     try:

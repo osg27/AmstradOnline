@@ -8,7 +8,7 @@ from configure import atomic_write
 from qualify import qualify
 
 
-def install(app_dir, data_root, config_root, phase='priority'):
+def install(app_dir, data_root, config_root, phase='priority', native=False):
     app_dir, data_root, config_root = map(Path, (app_dir, data_root, config_root))
     catalog_path = app_dir / 'protected-streaming/core-sources.json'
     catalog = json.loads(catalog_path.read_text())
@@ -29,7 +29,7 @@ def install(app_dir, data_root, config_root, phase='priority'):
         record = {'managed_by': 'osg-deploy', 'library': entry['core'] + '_libretro.so',
                   'sha256': '', 'compatibility_tested': False, 'security_tested': False,
                   'commercial_use_approved': False, 'bios_use_approved': False,
-                  'reviewer': 'OSG pinned-source deployment tests', 'evidence': '', 'options': {},
+                  'runtime': 'native' if native else 'docker', 'reviewer': 'OSG pinned-source deployment tests', 'evidence': '', 'options': {},
                   'source': {'repository': entry['repository'], 'commit': entry['commit'], 'license': entry['license']}}
         try:
             if not entry.get('automatic_install'):
@@ -37,14 +37,31 @@ def install(app_dir, data_root, config_root, phase='priority'):
             print('Installing native core:', system, flush=True)
             log_path = data_root / 'build-logs' / (system + '.log')
             with log_path.open('w') as log:
-                subprocess.run([
-                    'docker', 'run', '--rm', '--label', 'osg.protected.build=1', '--cpus', '1', '--memory', '2g', '--memory-swap', '2g',
-                    '--pids-limit', '256', '--security-opt', 'no-new-privileges', '--cap-drop', 'ALL',
-                    '--mount', f'type=bind,src={catalog_path},dst=/catalog.json,readonly',
-                    '--mount', f'type=bind,src={data_root / "source-cache"},dst=/cache',
-                    '--mount', f'type=bind,src={data_root / "cores"},dst=/output',
-                    'osg-protected-core-builder:dev', system,
-                ], check=True, stdout=log, stderr=log, timeout=5700)
+                if native:
+                    command = [
+                        'systemd-run', '--quiet', '--wait', '--pipe', '--collect',
+                        '--unit=osg-core-build-' + system, '--property=User=osg-build',
+                        '--property=CPUQuota=100%', '--property=MemoryMax=2G',
+                        '--property=MemorySwapMax=0', '--property=TasksMax=256',
+                        '--property=RuntimeMaxSec=5700', '--property=KillMode=control-group',
+                        '--property=NoNewPrivileges=yes', '--property=ProtectSystem=strict',
+                        '--property=ProtectHome=yes', '--property=PrivateTmp=yes',
+                        '--property=PrivateDevices=yes', '--property=CapabilityBoundingSet=',
+                        '--property=InaccessiblePaths=/etc/osg-protected /var/lib/osg-protected/assets /var/lib/osg-protected/state',
+                        '--property=ReadWritePaths=' + str(data_root / 'source-cache') + ' ' + str(data_root / 'cores'),
+                        '--property=StandardError=null', '--property=LimitCORE=0',
+                        '/usr/bin/python3', '/opt/osg-protected/deploy/build_core.py', system,
+                        str(catalog_path), str(data_root / 'source-cache'), str(data_root / 'cores')]
+                    subprocess.run(command, check=True, stdout=log, stderr=log, timeout=5750)
+                else:
+                    subprocess.run([
+                        'docker', 'run', '--rm', '--label', 'osg.protected.build=1', '--cpus', '1', '--memory', '2g', '--memory-swap', '2g',
+                        '--pids-limit', '256', '--security-opt', 'no-new-privileges', '--cap-drop', 'ALL',
+                        '--mount', f'type=bind,src={catalog_path},dst=/catalog.json,readonly',
+                        '--mount', f'type=bind,src={data_root / "source-cache"},dst=/cache',
+                        '--mount', f'type=bind,src={data_root / "cores"},dst=/output',
+                        'osg-protected-core-builder:dev', system,
+                    ], check=True, stdout=log, stderr=log, timeout=5700)
             library = data_root / 'cores' / record['library']
             record['sha256'] = hashlib.sha256(library.read_bytes()).hexdigest()
             record['admin_test_only'] = entry.get('admin_test_only', False)
@@ -67,7 +84,7 @@ def install(app_dir, data_root, config_root, phase='priority'):
                     path.chmod(0o555)
             record['bios_sha256'] = firmware
             record['bios_use_approved'] = True
-            result = qualify(system, library, bios, data_root / 'reports', data_root / 'state')
+            result = qualify(system, library, bios, data_root / 'reports', data_root / 'state', native=native)
             if not result['passed']:
                 raise ValueError(result.get('reason', 'Qualification failed'))
             record.update(compatibility_tested=True, security_tested=True, evidence=result['evidence'])
@@ -76,7 +93,7 @@ def install(app_dir, data_root, config_root, phase='priority'):
             # Only fixed policy messages are published, never compiler logs or
             # arbitrary native output. Existing known-good assets are retained.
             reason = str(error) if isinstance(error, ValueError) else 'Native build failed; retained for deployment diagnostics'
-            if current.get('sha256') and current.get('compatibility_tested') and record['sha256'] == current['sha256']:
+            if current.get('runtime') == record['runtime'] and current.get('sha256') and current.get('compatibility_tested') and record['sha256'] == current['sha256']:
                 record = current
             else:
                 record['unavailable_reason'] = reason

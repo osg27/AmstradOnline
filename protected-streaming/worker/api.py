@@ -25,7 +25,11 @@ readiness_cache = (0, [])
 @asynccontextmanager
 async def lifespan(_app):
     global supervisor
-    supervisor = Supervisor()
+    if os.environ.get('PROTECTED_RUNTIME') == 'native':
+        from worker.native import NativeSupervisor
+        supervisor = NativeSupervisor()
+    else:
+        supervisor = Supervisor()
     yield
     supervisor.shutdown()
 
@@ -148,6 +152,10 @@ def sessions():
             state = supervisor.status(sid)
             # Only safe resource fields cross this admin-only monitoring path.
             try:
+                if hasattr(supervisor, 'resources'):
+                    state['resources'] = supervisor.resources(sid)
+                    result.append(state)
+                    continue
                 stats = supervisor.docker('stats', '--no-stream', '--format', '{{json .}}',
                                           'osg-run-' + sid, 'osg-media-' + sid)
                 state['resources'] = [{key: str(row.get(key, ''))[:80] for key in ('CPUPerc', 'MemUsage', 'PIDs')}

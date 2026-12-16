@@ -56,4 +56,5 @@ def build(system, catalog, cache, output):
 
 
 if __name__ == '__main__':
-    build(sys.argv[1], json.loads(Path('/catalog.json').read_text()), '/cache', '/output')
+    build(sys.argv[1], json.loads(Path(sys.argv[2] if len(sys.argv) > 2 else '/catalog.json').read_text()),
+          sys.argv[3] if len(sys.argv) > 3 else '/cache', sys.argv[4] if len(sys.argv) > 4 else '/output')

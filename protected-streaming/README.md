@@ -1,12 +1,13 @@
-# Protected Developer Showcase - automated deployment
+# Protected Developer Showcase ? native systemd deployment
 
-Protected games execute in native server containers. The player receives only
-WebRTC video/audio and returns input. There is no ROM download endpoint, browser
-emulator, state export or client-side fallback in this feature.
+Protected games execute on the server in native libretro processes. Only WebRTC
+video/audio and input messages cross the player connection. There is no game
+file download endpoint or client-side emulation fallback. Production setup does
+not install, start or require Docker.
 
-## Production command
+## Deployment
 
-From your existing checkout on the Debian/Ubuntu x86-64 VPS:
+From the existing Debian/Ubuntu x86-64 VPS checkout:
 
 ```sh
 cd /opt/amstrad-multiplayer
@@ -14,107 +15,71 @@ git pull --ff-only
 sudo env APP_DIR="$PWD" bash scripts/deploy-vps.sh
 ```
 
-Use the actual checkout directory if it differs from the existing script default.
-Future updates use the same command. No separate worker commands or hand-written
-core manifests are needed. First installation takes longer because native cores
-and container images are compiled; subsequent deployments reuse the caches.
+The normal deploy invokes `setup-protected-native.sh`: installs native packages,
+builds the runner and pinned cores, generates persistent credentials, configures
+private storage, installs systemd services, and performs actual isolation/core
+checks before enabling session admission. Existing website services and browser
+emulators keep their existing deployment method. The compatibility entry point
+`setup-protected-streaming.sh` also invokes native setup.
 
-The normal deployment now calls `scripts/setup-protected-streaming.sh` before
-restarting the application. It installs Docker when missing, builds services,
-generates private credentials, creates protected storage, installs network policy,
-installs and tests priority cores, starts systemd services and checks authenticated
-worker health. It does not start the normal Compose stack merely because Docker
-was installed: the existing application restart method is preserved.
+First installation takes longer while cores compile. Future deployments reuse
+source/build caches. The installer never deletes uploaded games or rotates
+working credentials merely because a deploy was repeated.
 
-## Admin experience
+## Portal
 
-1. Open Admin dashboard -> Developer Portal.
-2. Choose a game ZIP. Its title and launch file are detected automatically.
-3. Select its gaming system.
-4. Choose unlimited play or a demo duration.
-5. Optionally enter a purchase URL.
-6. Press **Play**.
+Admin dashboard ? Developer Portal ? select ZIP and system ? choose unlimited or
+demo duration ? optional purchase URL ? Play. Launch paths and ownership are
+automatic. No user IDs, emulator paths or streaming settings are required.
 
-Your logged-in admin account owns the upload automatically. The upload starts a
-private session and opens the remote player automatically. A browser may require
-one additional click to enable audio; this is a browser autoplay restriction.
-There are no user-ID, entry-point, emulator-core or streaming-setting fields.
+Server access is restricted to real administrators; public rollout stays off.
+The pilot hard cap is one concurrent session. All 16 system families are in the
+common pinned core registry. Only systems passing native compatibility and
+security qualification are enabled. CPC and NES have generated original tests;
+other cores build in the background and stay unavailable until their own tests
+and required firmware checks pass. Successful compilation alone is insufficient.
 
-The deployment enforces `PROTECTED_ADMIN_ONLY=1` server-side. Ordinary users and
-other developers cannot browse or launch these games, even if a public-rollout
-flag was accidentally set elsewhere. Public showcase deployment remains off.
+## Native service isolation
 
-## Services and isolation
+- Controller: private authenticated Unix socket; no public TCP listener.
+- Emulator: separate unprivileged user, minimal read-only root, selected game,
+  approved core and BIOS mounted read-only; private network with no connections.
+- Media: a different unprivileged user and root with only shared frames, input
+  FIFO and lease; no game, BIOS, core, credentials file or other sessions mounted.
+- Relay: native coturn inside a dedicated network namespace. Its control listener
+  is loopback-only within that namespace. Only encrypted relay media UDP ports
+  49160?49179 are routed externally. Namespace firewall permits media to reach
+  only relay control and permits only the relay account to send public UDP.
+  Private destinations, metadata and loopback peers are blocked.
+- systemd cgroups enforce CPU, RAM, process, lifetime and whole-process-tree
+  cleanup limits. Core dumps and native process logs are disabled. The controller
+  enforces demo expiry; independent leases terminate orphaned runner/media.
 
-- `osg-protected-worker.service`: private Unix-socket API and session supervisor.
-  There is no public worker TCP listener. It runs disposable nonroot native
-  runner and media containers with distinct mounts.
-- `osg-protected-turn.service`: dedicated relay, created automatically unless an
-  existing protected relay is configured. Ordinary site WebRTC remains unchanged.
-- `osg-protected-network.service`: dedicated bridge and atomic deny-by-default
-  media egress rules, reapplied after restart. Media can contact only its relay;
-  emulator containers have no network.
-- `osg-protected-health.timer`: periodic health checks and worker recovery.
-- `osg-protected-core-install.service`: installs remaining cores in the background
-  with low priority, one CPU and 2 GiB maximum build memory.
+Services: `osg-protected-network`, `osg-protected-turn`, `osg-protected-worker`,
+`osg-protected-health.timer`, and low-priority `osg-protected-core-install`.
+Defaults: runner 2 CPUs/1 GiB; media 1 CPU/384 MiB; controller 0.5 CPU/256 MiB;
+relay 0.5 CPU/128 MiB; background builds 1 CPU/2 GiB. Video follows native 50/60 Hz
+cadence, up to 480p H.264 at 2.5 Mb/s, with Opus audio.
 
-Only UDP ports **49160-49179** are published for encrypted gameplay media. The
-TURN control listener is internal; the private worker is accessed through
-`/run/osg-protected/control.sock` with a generated service credential. The setup
-adds the local UFW rule if UFW is active. A hosting-provider firewall is outside
-the VPS: if it filters these ports, allow that UDP range in the provider panel.
-The website's HTTPS API continues to carry authenticated SDP signaling.
+The setup adds a local UFW relay rule when active. If the hosting provider also
+filters traffic, allow UDP 49160?49179 there. Existing website WebRTC remains
+unchanged. The native protected relay is managed separately from any existing
+operator coturn service.
 
-The server public IPv4 address is detected automatically and retained for retry
-if the detection service is temporarily unavailable. Dedicated network allocation
-avoids existing VPS private routes. Existing nginx configuration, browser games,
-ordinary ROM libraries and ordinary STUN behavior are preserved.
+## Persistent private state
 
-Default runtime limits: one protected session, runner 2 CPUs/1 GiB, media 1 CPU/
-384 MiB, controller 0.5 CPU/256 MiB, relay 0.5 CPU/128 MiB. Each container drops
-capabilities, uses a read-only root filesystem, limits PIDs and disables core and
-container logs. Runner/media have independent expiring supervisor leases; a hung
-core is terminated when its lease expires. Cleanup includes process trees,
-containers, session disks, buffers and reservations, including restart recovery.
+`/var/lib/osg-protected/assets` holds private uploaded games; `cores`,
+`source-cache`, `bios/<system>`, `state`, `reports` and `build-logs` are siblings.
+`/etc/osg-protected` holds restricted service credentials and configuration.
+`/opt/osg-protected` holds generated native service code, minimal sandbox roots,
+binaries and the controller virtual environment. These are outside website and
+normal game API roots. Back up assets, configuration and application DB together.
 
-## Persistent data and configuration
-
-- `/var/lib/osg-protected/assets`: immutable private uploaded games.
-- `/var/lib/osg-protected/cores`: native binaries and build fingerprints.
-- `/var/lib/osg-protected/source-cache`: pinned upstream sources and notices.
-- `/var/lib/osg-protected/bios/<system>`: privately supplied firmware, if required.
-- `/var/lib/osg-protected/state`: session ledger and temporary runtime mounts.
-- `/var/lib/osg-protected/reports`: qualification and installation results.
-- `/etc/osg-protected`: credentials and generated configuration.
-
-These live outside the Git checkout, website roots and existing game APIs.
-Deployments do not delete uploaded games, configuration or credentials. Existing
-application `.env` values are retained; only managed protected-service values are
-updated. No secrets are printed in deployment output or returned to browsers.
-Back up the assets, configuration and application database privately together.
-
-Defaults are native cadence (50/60 Hz as reported by the core), up to 480p, H.264
-at 2.5 Mb/s and Opus. Operators can optionally retain quality overrides in
-`/etc/osg-protected/overrides.json`; this is not part of uploading games. An
-existing `PROTECTED_TURN_URI` override reuses that relay with matching egress
-rules and skips starting the dedicated relay. Browser STUN configuration is reused.
-
-## Automatic native cores
-
-`core-sources.json` covers all 16 existing system families, using pinned revisions
-and the site's existing libretro core choices, including Genesis Plus GX,
-Snes9x and MAME 2003-Plus. Corresponding native libraries are built rather than
-trying to run browser WASM binaries as native cores. Sources and notices persist
-with their builds. Restricted core entries are explicitly scoped to private
-administrator testing; that scope does not grant public/commercial approval.
-
-Installing a binary does not pretend that compatibility tests passed. CPC and NES
-have original generated compatibility fixtures and are qualified automatically
-in the actual restricted runner: video, PCM, cadence, input or CPU execution,
-read-only isolation and lease shutdown are checked. These two real native cores
-passed locally. The remaining systems install in the background and stay
-unavailable until their compatibility fixture and required firmware checks pass.
-No administrator has to type core paths or entry-point paths to upload a game.
+Quality overrides in `/etc/osg-protected/overrides.json` survive updates. Native
+setup manages its own isolated relay automatically; old container relay addresses
+are replaced. Uploaders never choose core binaries or supply executable cores.
+Pinned upstream sources and notices remain cached. Restricted core entries remain
+scoped to private administrator tests and do not grant public/commercial approval.
 
 ## Firmware that is not automatically downloaded
 
@@ -139,29 +104,21 @@ per-game path field. Systems requiring missing firmware remain unavailable and
 the installation report identifies the missing files. The installer does not
 fabricate compatibility or firmware approval.
 
-## Operational checks
+## Checks and tests
 
 ```sh
-sudo systemctl status osg-protected-worker osg-protected-turn
-sudo systemctl status osg-protected-core-install
-sudo python3 /opt/amstrad-multiplayer/protected-streaming/deploy/health.py \
-  /run/osg-protected/control.sock /etc/osg-protected/worker.env
+systemctl status osg-protected-worker osg-protected-turn --no-pager
+sudo python3 /opt/osg-protected/deploy/health.py /run/osg-protected/control.sock /etc/osg-protected/worker.env
 sudo cat /var/lib/osg-protected/reports/installation.json
 ```
 
-The controller remains independently deployable. The API client also supports a
-private HTTPS worker endpoint for a future separate VPS; game storage and native
-execution remain on that worker host. Do not expose its control API publicly.
+Deployment runs `native_preflight.py` against actual systemd roots, identities,
+read-only mounts and network namespaces, then real-core video/audio/input/lease
+qualification. Unit tests cover native mount separation, credential transport,
+cleanup failure, legacy qualification rejection and shared session supervision.
+Backend security and frontend portal/player tests remain applicable. Generated
+fixtures contain no commercial game data. The local CI Dockerfile is solely a
+disposable systemd test harness, never used by production setup.
 
-## Tests
-
-- `python3 -m unittest discover -s protected-streaming/deploy -p test_automation.py`
-- Backend protected API/storage and transport tests under `backend/tests`.
-- Frontend tests under `frontend/src/features/developerShowcase`.
-- Native 50/60 Hz, input, PCM and hung-core watchdog tests in `Dockerfile.runner`.
-- Original generated programs in `deploy/fixtures.py`; actual CPC/NES native-core
-  qualification in `deploy/qualify.py`, with no commercial game test data.
-- Synthetic TURN/WebRTC H.264 and VP8 decoded media/input tests in `tests`.
-
-`native/libretro.h` retains its upstream MIT notice. Its source SHA-256 is
-`62efefceb9a3ea450794eea1e53c64add68ead0f5f10fe219e54a9b7e2b6b545`.
+The worker remains independently deployable, with private HTTPS control transport
+available for a later dedicated VPS. Never expose the worker control API publicly.

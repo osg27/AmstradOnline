@@ -6,3 +6,6 @@ tools/hatari-build/Dockerfile text eol=lf
 protected-streaming/*.sh text eol=lf
 scripts/setup-protected-streaming.sh text eol=lf
 scripts/deploy-vps.sh text eol=lf
+
+scripts/setup-protected-native.sh text eol=lf
+protected-streaming/tests/*.sh text eol=lf
