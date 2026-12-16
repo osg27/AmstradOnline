@@ -9,12 +9,14 @@ export default function DeveloperPortal() {
   const [cores, setCores] = useState([]), [sessions, setSessions] = useState([]);
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const [selected, setSelected] = useState('cpc');
+  const [health, setHealth] = useState(null);
   const navigate = useNavigate();
   async function refresh() {
     const roles = await apiFetch(base + '/me'); setMe(roles);
     setCores((await apiFetch(base + '/cores')).cores);
     if (roles.developer) setGames((await apiFetch(base + '/portal')).games);
     if (roles.admin) {
+      setHealth(await apiFetch(base + '/admin/health'));
       setReview((await apiFetch(base + '/admin/games')).games);
       try { setSessions((await apiFetch(base + '/admin/sessions')).sessions); } catch { setSessions([]); }
     }
@@ -52,8 +54,11 @@ export default function DeveloperPortal() {
       <label><input name="published" type="checkbox" defaultChecked={game.published} /> Request public listing</label>
       <button disabled={busy}>Save settings for review</button>
     </form>{admin && <button disabled={busy} onClick={() => action(() => apiFetch(base + '/games/' + game.id + '/approve', { method: 'POST' }))}>Approve game and listing</button>}</article>;
-  return <main className="developer-shell"><nav><Link to="/showcase">← Showcase</Link><Link to="/lobby">Old Style Gaming</Link></nav>
+  return <main className="developer-shell"><nav><Link to="/developers/showcase">← Showcase preview</Link><Link to="/lobby">Old Style Gaming</Link></nav>
     <h1>Developer Portal</h1>{error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
+    {health && <section><h2>Admin testing</h2><p>{health.public_enabled ? 'Public rollout enabled' : 'Admin-only testing · public Showcase remains closed'}</p>
+      <p role="status">{health.message} · {health.ready_systems} approved systems ready</p>
+      {!health.reachable && <p>Actual gameplay needs the private streaming worker configured and running. The browser will not receive game files or run a local emulator.</p>}</section>}
     {me?.admin && <section><h2>Developer permissions</h2>
       {!me.developer && <button disabled={busy} onClick={() => action(() => apiFetch(base + '/role', { method: 'POST', body: JSON.stringify({ enabled: true }) }))}>Assign myself the Developer role</button>}
       <form onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); action(() => apiFetch(base + '/role', { method: 'POST', body: JSON.stringify({ user_id: Number(data.get('user_id')), enabled: data.get('enabled') === 'yes' }) })); }}>

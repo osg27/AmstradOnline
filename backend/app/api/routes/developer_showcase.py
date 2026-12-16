@@ -2,7 +2,7 @@
 import json
 import uuid
 from urllib.parse import quote, urlsplit
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 from app.api.routes.admin import get_current_user
@@ -15,8 +15,18 @@ from app.protected.storage import MAX_UPLOAD, safe_relative
 from app.services import protected_worker as worker
 
 
-def feature():
-    if not worker.enabled():
+def optional_user(authorization: str | None = Header(default=None), db=Depends(get_db)):
+    if not authorization:
+        return None
+    try:
+        return get_current_user(authorization, db)
+    except HTTPException:
+        return None
+
+
+def feature(user=Depends(optional_user)):
+    # Public rollout is independent from authenticated administrator testing.
+    if not worker.enabled() and not (user and is_admin_user(user)):
         raise HTTPException(404, 'Developer Showcase is disabled')
 
 
@@ -241,6 +251,19 @@ def monitoring(user=Depends(get_current_user)):
     if not is_admin_user(user):
         raise HTTPException(403, 'Admin access required')
     return worker.call('GET', '/sessions')
+
+
+@router.get('/admin/health')
+def testing_health(user=Depends(get_current_user)):
+    if not is_admin_user(user):
+        raise HTTPException(403, 'Admin access required')
+    try:
+        states = worker.call('GET', '/cores')['cores']
+        return {'reachable': True, 'ready_systems': sum(c.get('available') is True for c in states),
+                'public_enabled': worker.enabled(), 'message': 'Streaming worker connected'}
+    except HTTPException as error:
+        return {'reachable': False, 'ready_systems': 0, 'public_enabled': worker.enabled(),
+                'message': str(error.detail)}
 
 
 @router.delete('/admin/sessions/{session_id}')

@@ -112,6 +112,7 @@ class APITests(unittest.TestCase):
         app.include_router(routes.router)
         app.dependency_overrides[get_db] = lambda: self.db
         app.dependency_overrides[routes.get_current_user] = lambda: self.user
+        app.dependency_overrides[routes.optional_user] = lambda: self.user
         self.client = TestClient(app)
         self.enabled = patch.dict(os.environ, {'DEVELOPER_SHOWCASE_ENABLED': '1'})
         self.enabled.start()
@@ -127,6 +128,28 @@ class APITests(unittest.TestCase):
         for path in ('assets/' + 'b'*32, 'games/' + 'a'*32 + '/download', 'sessions/' + 'd'*32 + '/state'):
             self.assertEqual(self.client.get('/auth/developers/' + path).status_code, 404)
         self.call.assert_not_called()
+
+    def test_admin_testing_works_with_public_rollout_disabled(self):
+        with patch.dict(os.environ, {'DEVELOPER_SHOWCASE_ENABLED': '0'}):
+            self.user = self.admin
+            self.assertEqual(self.client.get('/auth/developers/me').status_code, 200)
+            self.assertEqual(self.client.post('/auth/developers/role', json={}).status_code, 200)
+            self.assertEqual(self.client.get('/auth/developers/portal').status_code, 200)
+            self.call.return_value = {'cores': [{'available': False}]}
+            health = self.client.get('/auth/developers/admin/health').json()
+            self.assertFalse(health['public_enabled'])
+            self.assertTrue(health['reachable'])
+            for user in (self.owner, self.other, None):
+                self.user = user
+                self.assertEqual(self.client.get('/auth/developers/games').status_code, 404)
+
+    def test_admin_health_reports_missing_worker_without_claiming_playback_ready(self):
+        from fastapi import HTTPException
+        self.user = self.admin
+        self.call.side_effect = HTTPException(503, 'Protected worker unavailable')
+        body = self.client.get('/auth/developers/admin/health').json()
+        self.assertFalse(body['reachable'])
+        self.assertEqual(body['ready_systems'], 0)
 
     def test_player_cannot_self_assign_or_upload_or_see_private_game(self):
         self.user = self.other

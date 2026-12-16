@@ -147,7 +147,7 @@ export default function RemotePlayer() {
   }
   const ended = state && ['closed', 'expired', 'failed'].includes(state.status);
   return <main className="developer-shell">
-    <nav><Link to="/showcase">← Developer Showcase</Link><Link to="/developers">Developer Portal</Link></nav>
+    <nav><Link to="/developers/showcase">← Developer Showcase</Link><Link to="/developers">Developer Portal</Link></nav>
     <h1>{state?.game?.title || 'Protected player'}</h1>
     <p>{state?.status || 'Connecting'} {state?.remaining_seconds != null && ` · ${state.remaining_seconds}s remaining`}</p>
     <div className="developer-screen">
@@ -167,6 +167,6 @@ export default function RemotePlayer() {
     {state?.status === 'expired' && <div className="developer-modal" role="dialog" aria-modal="true" aria-labelledby="demo-ended"><section>
       <h2 id="demo-ended">Your demo has ended</h2><p>Continue with the full game from its developer.</p>
       {state.game.purchase_url && <a className="developer-button" href={state.game.purchase_url} target="_blank" rel="noopener noreferrer">Visit purchase page</a>}
-      <Link to="/showcase">Back to Showcase</Link></section></div>}
+      <Link to="/developers/showcase">Back to Showcase</Link></section></div>}
   </main>;
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import AutoScoreAdmin from '../components/AutoScoreAdmin';
 import ArcadeSamplesAdmin from '../components/ArcadeSamplesAdmin';
 import { apiFetch } from '../api/client';
@@ -132,6 +133,11 @@ export default function AdminPage() {
 
         {stats ? (
           <>
+            <div className="panel" style={{ marginBottom: 20 }}>
+              <h2>Developer Showcase testing</h2>
+              <p>Private admin access to developer uploads and protected streaming tests.</p>
+              <Link to="/developers">Open Developer Portal</Link>
+            </div>
             <AdminPlayHistory />
             <div className="admin-stat-grid">
               <div className="panel admin-stat">

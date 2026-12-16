@@ -1,6 +1,7 @@
 # Protected Developer Showcase
 
-Opt-in implementation on `feature/developer-showcase`. The normal browser
+Public rollout is opt-in; authenticated administrators can access `/developers`
+through the Admin dashboard even while public rollout is disabled. The normal browser
 emulators, source libraries and ROM delivery APIs are not used by this feature.
 No runtime core is approved by default. The registry covers 16 families, but
 an unqualified or missing core is unavailable, including for developer/admin
@@ -108,18 +109,24 @@ Worker host setup:
    Bind 8091 only to loopback (default); a remote API needs a private TLS proxy
    or SSH tunnel. Never add a public nginx route to worker control/asset APIs.
 
-The web API requires:
+The web API requires the worker URL and credential for actual streaming. Set the
+rollout flag to 0 to keep testing administrator-only:
 
 ```dotenv
-DEVELOPER_SHOWCASE_ENABLED=1
+DEVELOPER_SHOWCASE_ENABLED=0
 PROTECTED_WORKER_URL=http://127.0.0.1:8091
 PROTECTED_WORKER_TOKEN=<same private random service secret>
 ```
 
-The frontend requires `VITE_DEVELOPER_SHOWCASE_ENABLED=1` at build time. Both
-flags default off when absent. The separate URLs are `/showcase`, `/developers`
-and `/developer-play/:sessionId`. No normal library navigation or emulator is
-replaced. The public listing is readable without login; playing requires login.
+Both rollout flags default off when absent. Admin Portal, showcase preview and
+remote player routes remain available to authenticated administrators without a
+special frontend build. The Portal reports worker connectivity and approved-core
+readiness; opening the Portal does not imply the streaming worker is running.
+For public launch, set `DEVELOPER_SHOWCASE_ENABLED=1` and build the frontend with
+`VITE_DEVELOPER_SHOWCASE_ENABLED=1`. The separate URLs are `/showcase`,
+`/developers`, `/developers/showcase` and `/developer-play/:sessionId`. No normal
+library navigation or emulator is replaced. Once public rollout is enabled the
+public listing is readable without login; playing still requires login.
 
 ## Owner test flow
 
