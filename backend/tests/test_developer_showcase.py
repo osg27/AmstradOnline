@@ -169,6 +169,18 @@ class APITests(unittest.TestCase):
         self.assertEqual(self.client.post('/auth/developers/games/' + 'a'*32 + '/approve').status_code, 200)
         self.assertEqual(self.client.get('/auth/developers/admin/pending').json(), {'count': 0})
 
+    def test_admin_can_give_and_remove_the_developer_role_for_another_user(self):
+        self.user = self.admin
+        response = self.client.post('/auth/developers/role', json={'user_id': self.other.id, 'enabled': True})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.user = self.other
+        self.assertEqual(self.client.get('/auth/developers/me').json(), {'developer': True, 'admin': False})
+        self.assertEqual(self.client.get('/auth/developers/portal').status_code, 200)
+        self.user = self.admin
+        self.client.post('/auth/developers/role', json={'user_id': self.other.id, 'enabled': False})
+        self.user = self.other
+        self.assertEqual(self.client.get('/auth/developers/me').json(), {'developer': False, 'admin': False})
+
     def test_public_metadata_never_contains_original_content_or_storage_identifiers(self):
         self.game.published = self.game.approved = True
         self.db.commit()
