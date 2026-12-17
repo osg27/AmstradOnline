@@ -18,6 +18,13 @@ describe('protected play never persists game data', () => {
     expect(source).toMatch(/sessionStorage\.setItem\('oldstylegaming:pendingLocalGame'/);
     expect(source).not.toMatch(/sessionStorage\.setItem\([^)]*bytes/);
   });
+  it('the demo clock waits for the launcher ready signal, not merely a canvas', () => {
+    const room = readFileSync(new URL('../../pages/RoomPage.jsx', import.meta.url), 'utf8');
+    const flow = room.slice(room.indexOf('async function loadProtectedShowcaseGame'));
+    expect(flow.indexOf('await emulatorRunning')).toBeGreaterThan(0);
+    expect(flow.indexOf('await emulatorRunning')).toBeLessThan(flow.indexOf('reportProtectedLoaded(grant.session_id)'));
+    expect(room).toContain("requirement !== 'ready'");
+  });
   it('the protected launch path in RoomPage blocks loading, swapping and recording', () => {
     const room = readFileSync(new URL('../../pages/RoomPage.jsx', import.meta.url), 'utf8');
     expect(room).toContain("if (!canControlLocalEmulator || protectedLaunch) return;");

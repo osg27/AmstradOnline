@@ -7179,6 +7179,23 @@ export default function RoomPage() {
     });
   }
 
+  function waitForProtectedEmulatorReady() {
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        window.removeEventListener('message', onMessage);
+        reject(new Error('The game did not start, so your demo time was not used. Amiga demos need a Kickstart ROM set up first (Start here, then Add Kickstart).'));
+      }, 60000);
+      function onMessage(event) {
+        if (event.origin !== window.location.origin || event.source !== emulatorFrameRef.current?.contentWindow) return;
+        if (event.data?.type !== 'amiga_aga_requirement_status' || event.data.requirement !== 'ready' || event.data.ready !== true) return;
+        window.clearTimeout(timer);
+        window.removeEventListener('message', onMessage);
+        resolve();
+      }
+      window.addEventListener('message', onMessage);
+    });
+  }
+
   async function loadProtectedShowcaseGame(pending, isCancelled) {
     // The launch record is metadata only. Removing it means a refresh cannot silently replay the launch.
     sessionStorage.removeItem('oldstylegaming:pendingLocalGame');
@@ -7201,12 +7218,16 @@ export default function RoomPage() {
       opened.bytes = null;
       if (isCancelled()) throw new Error('cancelled');
       setStatus('Loading demo');
+      // The Amiga launcher posts ready only once the PUAE core is really running the game. A canvas
+      // existing is not enough (it is also there while the launcher waits for a Kickstart ROM).
+      const emulatorRunning = waitForProtectedEmulatorReady();
+      emulatorRunning.catch(() => {});
       const loaded = await handleDiskSelected({ target: { files: [file], dataset: {}, value: '' } });
       file = null;
       if (!loaded) throw new Error('The demo could not be loaded.');
       if (isCancelled()) throw new Error('cancelled');
       if (!hostStartedRef.current && !hostStartingRef.current) await startHostSession();
-      if (!hostStartedRef.current) throw new Error('The emulator did not start. Amiga demos need a Kickstart ROM set up first.');
+      await emulatorRunning;
       await waitForEmulatorCanvas(emulatorFrameRef.current);
       if (isCancelled()) throw new Error('cancelled');
       // Only now, with the game running, does the server start the demo clock.
