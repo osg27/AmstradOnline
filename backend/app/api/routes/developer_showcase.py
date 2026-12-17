@@ -57,13 +57,22 @@ def optional_user(authorization: str | None = Header(default=None), db=Depends(g
         return None
 
 
-def feature(user=Depends(optional_user)):
-    # Public rollout is independent from authenticated administrator testing.
-    if (admin_only() or not enabled()) and not (user and is_admin_user(user)):
+def public_open():
+    """True once the showcase is open to ordinary players (not just admins)."""
+    return enabled() and not admin_only()
+
+
+def public_gate(user=Depends(optional_user)):
+    # Player-facing listings. Developers and their tools are separate from the public rollout.
+    if not public_open() and not (user and is_admin_user(user)):
         raise HTTPException(404, 'Developer Showcase is disabled')
+    return user
 
 
-router = APIRouter(prefix='/auth/developers', tags=['developer-showcase'], dependencies=[Depends(feature)])
+# Developer tools (portal, uploads, deletion, previews of one's own games) need the Developer role or
+# admin, checked per endpoint by require_developer / is_admin_user. Only the player-facing endpoints
+# (public listing, playing someone else's approved demo) wait for the public rollout.
+router = APIRouter(prefix='/auth/developers', tags=['developer-showcase'])
 
 
 class GameMetadata(BaseModel):
@@ -155,7 +164,7 @@ def systems():
 
 
 @router.get('/games')
-def public_games(user=Depends(optional_user), db=Depends(get_db)):
+def public_games(user=Depends(public_gate), db=Depends(get_db)):
     viewer = user  # None when anonymous
     current = now()
     games = []
@@ -259,7 +268,8 @@ def approve_game(game_id: str, user=Depends(get_current_user), db=Depends(get_db
 @router.get('/games/{game_id}/artwork')
 def game_artwork(game_id: str, user=Depends(optional_user), db=Depends(get_db)):
     game = db.get(DeveloperGame, game_id)
-    visible = game and ((game.published and game.approved) or (user and (is_admin_user(user) or game.owner_id == user.id)))
+    visible = game and ((public_open() and game.published and game.approved)
+                        or (user and (is_admin_user(user) or game.owner_id == user.id)))
     path = artwork_file(asset_root(), game.asset_key) if visible else None
     if not path:
         raise HTTPException(404, 'Artwork not found')
@@ -371,7 +381,7 @@ def start_session(game_id: str, body: SessionRequest, user=Depends(get_current_u
     game = db.get(DeveloperGame, game_id)
     admin = is_admin_user(user)
     owner = bool(game and game.owner_id == user.id and developer(user, db))
-    if not game or not ((game.published and game.approved) or admin or owner):
+    if not game or not ((public_open() and game.published and game.approved) or admin or owner):
         raise HTTPException(404, 'Game not found')
     if game.system not in PLAYABLE_ROOM_SYSTEMS:
         raise HTTPException(403, 'Playback is not enabled for this system yet')

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../api/client';
 import AppShell from '../../components/AppShell';
 import AuthImage from './AuthImage';
@@ -22,6 +22,7 @@ export default function DeveloperPortal() {
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const [selected, setSelected] = useState('cpc');
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const [confirming, setConfirming] = useState('');
   async function play(game, mode) {
     setBusy(true); setError(''); setMessage('');
@@ -40,6 +41,10 @@ export default function DeveloperPortal() {
     if (roles.developer) setGames((await apiFetch(base + '/portal')).games);
     if (roles.admin) setReview((await apiFetch(base + '/admin/games')).games);
   }
+  // Header links such as /developers#upload scroll to their section once the data has rendered.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [hash, me, games.length, review.length]);
   useEffect(() => {
     refresh().catch(e => setError(e.message));
     const timer = setInterval(() => refresh().catch(() => {}), 30000);
@@ -98,10 +103,9 @@ export default function DeveloperPortal() {
             <button className="secondary" onClick={() => setConfirming('')}>Cancel</button></div></div>
       : <div className="dev-actions"><button className="secondary" disabled={busy} onClick={() => setConfirming(game.id)}>Delete game</button></div>}
   </article>;
-  return <AppShell><main className="developer-shell"><nav><Link to="/new-games">← Discover New Games</Link><Link to="/lobby">Old Style Gaming</Link></nav>
-    <h1>Developer Portal</h1>{error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
+  return <AppShell><main className="developer-shell"><h1>Developer Portal</h1>{error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
     {me && !me.developer && <p>A site administrator must assign you the Developer role before uploading.</p>}
-    {me?.developer && <><section><h2>Add a game to test</h2><p>Choose your game ZIP and its system. The launch file is detected automatically.</p><form onSubmit={upload}><fieldset disabled={busy}>
+    {me?.developer && <><section id="upload"><h2>Add a game to test</h2><p>Choose your game ZIP and its system. The launch file is detected automatically.</p><form onSubmit={upload}><fieldset disabled={busy}>
       <label>Game title<input name="title" required maxLength="120" placeholder="Filled in from the file name" /></label>
       <details><summary>Description (optional)</summary><label>Description<textarea name="description" maxLength="4000" /></label></details>
       <label>System<select name="system" value={selected} onChange={e => setSelected(e.target.value)}>{systems.map(c => <option key={c.system} value={c.system}>{SYSTEM_NAMES[c.system] || c.system}</option>)}</select></label>
@@ -115,7 +119,7 @@ export default function DeveloperPortal() {
       <label>Purchase URL<input name="purchase_url" type="url" pattern="https://.*" placeholder="https://oldstylegaming.co.uk/buy/test-game" /></label>
       {!me.admin && <label><input name="rights_confirmed" type="checkbox" value="true" required /> I am authorised to upload this game.</label>}
       <button disabled={busy}>{busy ? "Uploading..." : "Upload game"}</button>
-    </fieldset></form></section><h2>Your games</h2><div className="developer-grid">{games.map(g => card(g))}</div></>}
-    {me?.admin && <><h2>Admin review and testing</h2><div className="developer-grid">{review.map(g => card(g, true))}</div></>}
+    </fieldset></form></section><h2 id="games">Your games</h2><div className="developer-grid">{games.map(g => card(g))}</div></>}
+    {me?.admin && <><h2 id="review">Admin review and testing</h2><div className="developer-grid">{review.map(g => card(g, true))}</div></>}
   </main></AppShell>;
 }

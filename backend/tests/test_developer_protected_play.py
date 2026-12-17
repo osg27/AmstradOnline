@@ -430,6 +430,36 @@ class ProtectedPlayTests(unittest.TestCase):
         self.assertEqual(self.client.delete(f'/auth/developers/games/{legacy.id}').status_code, 200)
         self.assertFalse(folder.exists()); self.assertTrue(neighbour.exists())
 
+    # ---- developer role vs public rollout (developer header / portal for non-admin developers)
+    def test_developers_use_their_tools_while_the_public_showcase_is_still_admin_only(self):
+        with patch.dict(os.environ, {'PROTECTED_ADMIN_ONLY': '1', 'DEVELOPER_SHOWCASE_ENABLED': '0'}):
+            self.user = self.owner
+            self.assertEqual(self.client.get('/auth/developers/me').json(), {'developer': True, 'admin': False})
+            self.assertEqual(self.client.get('/auth/developers/portal').status_code, 200)
+            self.assertEqual(self.client.get('/auth/developers/systems').status_code, 200)
+            mine = self.upload('Private.zip', zip_bytes([('p.adf', b'p')]), approve=False)
+            self.assertEqual(self.start(user=self.owner, game=mine, mode='preview')[0].status_code, 200)  # own preview
+            # ...but the player-facing side stays closed to non-admins.
+            self.assertEqual(self.client.get('/auth/developers/games').status_code, 404)
+            self.assertEqual(self.start(user=self.owner, game=self.game)[0].status_code, 200)  # own approved game
+            other_dev = DeveloperProfile(user_id=4, enabled=True); self.db.add(other_dev); self.db.commit()
+            self.assertEqual(self.start(user=self.other, game=self.game)[0].status_code, 404)  # someone else's demo
+            art = self.upload_with_art(self.png(), 'Pub.zip'); pub = self.db.get(DeveloperGame, art.json()['id'])
+            pub.published = pub.approved = True; self.db.commit()
+            self.user = self.other
+            self.assertEqual(self.client.get(f'/auth/developers/games/{pub.id}/artwork').status_code, 404)
+            # Admins still see everything.
+            self.user = self.admin
+            self.assertEqual(self.client.get('/auth/developers/games').status_code, 200)
+
+    def test_me_tells_ordinary_players_they_are_not_developers_instead_of_failing(self):
+        with patch.dict(os.environ, {'PROTECTED_ADMIN_ONLY': '1', 'DEVELOPER_SHOWCASE_ENABLED': '0'}):
+            self.user = self.player
+            response = self.client.get('/auth/developers/me')
+            self.assertEqual((response.status_code, response.json()), (200, {'developer': False, 'admin': False}))
+            self.assertEqual(self.client.get('/auth/developers/portal').status_code, 403)
+            self.assertEqual(self.client.post('/auth/developers/games', data={}, files={}).status_code, 403)
+
 
 class MigrationTests(unittest.TestCase):
     def test_existing_session_table_gains_columns_and_keeps_rows(self):

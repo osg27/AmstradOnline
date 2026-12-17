@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { apiFetch, clearAuthSession } from '../api/client';
+import DeveloperBar from '../features/developerShowcase/DeveloperBar';
 import PlayerAvatar from './PlayerAvatar';
 import logoUrl from '../../assets/Logo.png';
 import VerifyBanner from './VerifyBanner';
@@ -243,6 +244,7 @@ export default function AppShell({ children, className = '' }) {
   return (
     <div className={`osg-shell ${className}`}>
       <header className="osg-topbar">
+        <DeveloperBar />
         <div className="osg-topbar-in">
           <NavLink to="/lobby" className="osg-brand" aria-label="Old Style Gaming home">
             <img src={logoUrl} alt="" />

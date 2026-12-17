@@ -85,3 +85,33 @@ describe('test purchase page', () => {
     expect(html).toContain('href="/new-games"');
   });
 });
+
+describe('developer header', () => {
+  const bar = read('./DeveloperBar.jsx');
+  const hook = read('./useDeveloperRole.js');
+  it('is its own component, shown at the top of the site only to developers and admins', () => {
+    expect(read('../../components/AppShell.jsx')).toContain('<DeveloperBar />');
+    expect(bar).toContain('if (!role?.developer) return null;');
+    expect(hook).toContain("apiFetch('/auth/developers/me')");
+  });
+  it('gives developers only developer links; review and approvals need the admin role', () => {
+    expect(bar).toContain('Upload a game');
+    expect(bar).toContain('My games');
+    expect(bar).toMatch(/role\.admin \? <Link to="\/developers#review">Review &amp; approvals<\/Link> : null/);
+    // A developer-role user is never treated as an admin by the client.
+    expect(hook).toContain('{ developer: Boolean(result.developer), admin: false }');
+    expect(hook).toContain('{ developer: cached.developer, admin: false }');
+  });
+  it('the Developer area admits developers and admins, and the portal hides admin tools from developers', () => {
+    expect(read('./DeveloperAccess.jsx')).toContain('Boolean(user.admin || user.developer)');
+    const portal = read('./DeveloperPortal.jsx');
+    expect(portal).toContain('{me?.admin && <>');
+    expect(portal).toContain("{admin && <div className=\"dev-actions\">");
+    expect(portal).toContain('id="upload"');
+    expect(portal).toContain('id="games"');
+    expect(portal).toContain('id="review"');
+  });
+  it('the New Games nav link stays admin-only', () => {
+    expect(read('../../components/AppShell.jsx')).toContain('readRoles().isAdmin');
+  });
+});
