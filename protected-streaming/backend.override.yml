@@ -1,9 +1,0 @@
-# Included only when the existing production stack already runs via Compose.
-services:
-  backend:
-    environment:
-      PROTECTED_ADMIN_ONLY: "1"
-      DEVELOPER_SHOWCASE_ENABLED: "0"
-      PROTECTED_WORKER_URL: unix:///run/osg-protected/control.sock
-    volumes:
-      - /run/osg-protected:/run/osg-protected:ro

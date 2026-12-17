@@ -125,8 +125,6 @@ else
   git pull --ff-only
 fi
 
-log "Setting up native protected streaming services"
-bash "$APP_DIR/scripts/setup-protected-native.sh"
 export VITE_DEVELOPER_SHOWCASE_ENABLED=0
 
 if [ -d "$FRONTEND_DIR" ]; then

@@ -22,7 +22,6 @@ import MameAchievementsPreviewPage from './pages/MameAchievementsPreviewPage';
 import TournamentNotifications from './components/TournamentNotifications';
 import DeveloperPortal from './features/developerShowcase/DeveloperPortal';
 import Showcase from './features/developerShowcase/Showcase';
-import RemotePlayer from './features/developerShowcase/RemotePlayer';
 import DeveloperAccess from './features/developerShowcase/DeveloperAccess';
 
 function PrivateRoute({ children }) {
@@ -66,7 +65,6 @@ export default function App() {
       </>}
       <Route path="/developers" element={<PrivateRoute><DeveloperAccess><DeveloperPortal /></DeveloperAccess></PrivateRoute>} />
       <Route path="/developers/showcase" element={<PrivateRoute><DeveloperAccess><Showcase /></DeveloperAccess></PrivateRoute>} />
-      <Route path="/developer-play/:sessionId" element={<PrivateRoute><DeveloperAccess><RemotePlayer /></DeveloperAccess></PrivateRoute>} />
       <Route path="/experiments/mame-retroachievements" element={<PrivateRoute><MameAchievementsPreviewPage /></PrivateRoute>} />
       <Route path="/" element={localStorage.getItem('token') ? <Navigate to="/lobby" replace /> : <LandingPage />} />
       <Route path="/login" element={<LoginPage />} />

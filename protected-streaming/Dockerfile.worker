@@ -1,8 +1,0 @@
-FROM python:3.12-slim-bookworm
-RUN apt-get update && apt-get install -y --no-install-recommends docker.io && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir fastapi==0.115.0 'uvicorn==0.30.6' pydantic==2.9.2
-WORKDIR /app
-COPY backend/app/protected /app/app/protected
-COPY protected-streaming/worker /app/worker
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-CMD ["uvicorn","worker.api:app","--host","0.0.0.0","--port","8091","--workers","1","--no-access-log","--log-level","critical"]

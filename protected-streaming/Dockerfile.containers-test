@@ -1,5 +1,0 @@
-FROM osg-protected-worker:dev
-ENV PYTHONPATH=/app
-COPY --from=osg-protected-native-tests:dev /build/osg_test_libretro.so /fixture/test_libretro.so
-COPY protected-streaming/tests/containers_smoke.py /fixture/test.py
-ENTRYPOINT ["python3","/fixture/test.py"]

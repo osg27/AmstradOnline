@@ -1,9 +1,0 @@
-FROM osg-protected-media:dev
-USER root
-RUN apt-get update && apt-get install -y --no-install-recommends coturn gstreamer1.0-libav && rm -rf /var/lib/apt/lists/*
-COPY --from=osg-protected-native-tests:dev /build/osg-runner /test/osg-runner
-COPY --from=osg-protected-native-tests:dev /build/osg_test_libretro.so /test/osg_test_libretro.so
-COPY protected-streaming/worker /app/worker
-COPY protected-streaming/tests /test
-ENV PYTHONPATH=/app
-ENTRYPOINT ["python3","/test/webrtc_smoke.py"]

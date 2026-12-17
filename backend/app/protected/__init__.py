@@ -1,1 +1,1 @@
-"""Shared, dependency-free policy for protected native execution."""
+"""Private storage and metadata for Developer Showcase uploads."""

@@ -135,7 +135,7 @@ export default function AdminPage() {
           <>
             <div className="panel" style={{ marginBottom: 20 }}>
               <h2>Developer Showcase testing</h2>
-              <p>Private admin access to developer uploads and protected streaming tests.</p>
+              <p>Private admin access to developer uploads, review and approvals.</p>
               <Link to="/developers">Open Developer Portal</Link>
             </div>
             <AdminPlayHistory />

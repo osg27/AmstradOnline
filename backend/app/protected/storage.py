@@ -1,10 +1,11 @@
-"""Private ZIP packaging. Never used by the normal game library."""
+"""Private ZIP packaging for developer uploads. Never used by the normal game library."""
 import hashlib
 import json
 import os
 import re
 import shutil
 import stat
+import tempfile
 import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -150,3 +151,37 @@ def asset_path(root_path, key):
     if path.parent != root or not path.is_dir():
         raise ValueError('Invalid private asset')
     return path
+
+
+def store_upload(source, filename, root_path, entrypoint, extensions, nested_zip=None):
+    """Package an upload into private storage. Bare files are wrapped so the
+    launch file is known without asking developers for entry-point paths."""
+    root = private_root(root_path)
+    if shutil.disk_usage(root).free < 2 * 1024**3:
+        raise ValueError('Private storage is full')
+    name = filename.replace('\\', '/').split('/')[-1] or 'game.zip'
+    source.seek(0)
+    if nested_zip or not zipfile.is_zipfile(source):
+        source.seek(0)
+        safe_relative(name)
+        if nested_zip and not name.lower().endswith('.zip'):
+            raise ValueError('Invalid archive name')
+        with tempfile.TemporaryFile(dir=root) as wrapper:
+            with zipfile.ZipFile(wrapper, 'w') as package:
+                with package.open(name, 'w', force_zip64=True) as target:
+                    shutil.copyfileobj(source, target, 65536)
+            wrapper.seek(0)
+            return package_zip(wrapper, root, name, extensions if not nested_zip else ('zip',))
+    source.seek(0)
+    return package_zip(source, root, entrypoint, extensions)
+
+
+def delete_asset(root_path, key):
+    """Remove a just-created asset (read-only tree) after a failed DB commit."""
+    path = asset_path(root_path, key)
+    def writable(function, target, _info):
+        os.chmod(target, 0o700)
+        function(target)
+    for item in [path, *path.rglob('*')]:
+        os.chmod(item, 0o700)
+    shutil.rmtree(path, onerror=writable)

@@ -26,8 +26,8 @@ class Settings(BaseSettings):
     RETROACHIEVEMENTS_API_KEY: SecretStr = SecretStr("")
     DEVELOPER_SHOWCASE_ENABLED: bool = False
     PROTECTED_ADMIN_ONLY: bool = True
-    PROTECTED_WORKER_URL: str = ''
-    PROTECTED_WORKER_TOKEN: SecretStr = SecretStr('')
+    # Private directory for uploaded developer games (never served publicly).
+    DEVELOPER_ASSET_ROOT: str = '/var/lib/osg-protected/assets'
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

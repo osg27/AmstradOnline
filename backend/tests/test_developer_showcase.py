@@ -1,4 +1,4 @@
-"""Protected playback security: isolated DB, synthetic packages, mocked worker."""
+"""Developer Showcase: isolated DB, synthetic packages, private uploads."""
 import io
 import os
 import stat
@@ -18,10 +18,9 @@ from sqlalchemy.pool import StaticPool
 from app.api.routes import developer_showcase as routes
 from app.core.database import Base, get_db
 from app.models.user import User
-from app.models.developer_game import DeveloperGame, DeveloperProfile, DeveloperSession
-from app.protected.registry import CORES, GATES, approved_build
-from app.protected.protocol import input_event
-from app.protected.storage import package_zip, safe_relative
+from app.models.developer_game import DeveloperGame, DeveloperProfile
+from app.protected.registry import CORES
+from app.protected.storage import package_zip, safe_relative, store_upload
 
 
 def archive(entries):
@@ -77,48 +76,6 @@ class PackagingTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as root, self.assertRaises(ValueError):
                 package_zip(archive([('game.cue', f'FILE "{ref}" BINARY'.encode())]), root, 'game.cue', ('cue',))
 
-    def test_all_sixteen_systems_require_explicit_qualified_build(self):
-        self.assertEqual(len(CORES), 16)
-        with tempfile.TemporaryDirectory() as root:
-            for system in CORES:
-                with self.subTest(system=system), self.assertRaises(ValueError):
-                    approved_build(system, {}, root)
-
-    def test_core_hash_and_all_qualification_flags_are_required(self):
-        import hashlib
-        with tempfile.TemporaryDirectory() as root:
-            data = b'synthetic operator test binary'
-            Path(root, 'test_libretro.so').write_bytes(data)
-            entry = dict(library='test_libretro.so', sha256=hashlib.sha256(data).hexdigest(), reviewer='tester', evidence='test report')
-            entry.update({gate: True for gate in GATES})
-            self.assertIn('path', approved_build('nes', {'nes': entry}, root))
-            for gate in GATES:
-                with self.assertRaises(ValueError):
-                    approved_build('nes', {'nes': {**entry, gate: False}}, root)
-            Path(root, 'test_libretro.so').write_bytes(b'changed')
-            with self.assertRaises(ValueError):
-                approved_build('nes', {'nes': entry}, root)
-
-    def test_private_admin_core_scope_does_not_enable_public_commercial_use(self):
-        import hashlib
-        with tempfile.TemporaryDirectory() as root:
-            Path(root, 'test_libretro.so').write_bytes(b'fixture')
-            entry = dict(library='test_libretro.so', sha256=hashlib.sha256(b'fixture').hexdigest(),
-                         reviewer='test', evidence='test', admin_test_only=True)
-            entry.update({gate: True for gate in GATES})
-            entry['commercial_use_approved'] = False
-            with self.assertRaises(ValueError):
-                approved_build('nes', {'nes': entry}, root)
-            self.assertIn('path', approved_build('nes', {'nes': entry}, root, allow_admin_test=True))
-
-    def test_input_protocol_is_bounded_and_not_a_command_channel(self):
-        self.assertEqual(len(input_event({'type': 'key', 'key': 97, 'down': 1})), 16)
-        self.assertEqual(len(input_event({'type': 'pad', 'port': 0, 'buttons': 256, 'axis': 0, 'value': -32767})), 32)
-        for message in ({'type': 'load', 'path': '/content/game'}, {'type': 'release', 'command': 'dump'},
-                        {'type': 'mouse', 'x': 999999, 'y': 0, 'buttons': 0},
-                        {'type': 'key', 'key': True, 'down': 1}, {'type': 'key', 'key': 324, 'down': 1}):
-            with self.assertRaises(ValueError):
-                input_event(message)
 
 
 class APITests(unittest.TestCase):
@@ -133,7 +90,6 @@ class APITests(unittest.TestCase):
         self.game = DeveloperGame(id='a'*32, owner_id=2, title='Synthetic test', system='nes', description='', purchase_url='https://example.test/buy', demo_seconds=10,
                                   asset_key='b'*32, asset_hash='c'*64, entrypoint='secret/game.nes', approved=False, published=False)
         self.db.add(self.game)
-        self.db.add(DeveloperSession(id='d'*32, game_id='a'*32, user_id=2, status='starting'))
         self.db.commit()
         self.user = self.owner
         app = FastAPI()
@@ -144,18 +100,18 @@ class APITests(unittest.TestCase):
         self.client = TestClient(app)
         self.enabled = patch.dict(os.environ, {'DEVELOPER_SHOWCASE_ENABLED': '1', 'PROTECTED_ADMIN_ONLY': '0'})
         self.enabled.start()
-        self.worker = patch.object(routes.worker, 'call')
-        self.call = self.worker.start()
+        self.assets = tempfile.TemporaryDirectory()
+        self.root = patch.dict(os.environ, {'DEVELOPER_ASSET_ROOT': self.assets.name})
+        self.root.start()
 
     def tearDown(self):
-        self.worker.stop(); self.enabled.stop(); self.db.close(); self.engine.dispose()
+        self.root.stop(); self.assets.cleanup(); self.enabled.stop(); self.db.close(); self.engine.dispose()
 
     def test_disabled_by_default_and_no_asset_route(self):
         with patch.dict(os.environ, {'DEVELOPER_SHOWCASE_ENABLED': '0'}):
             self.assertEqual(self.client.get('/auth/developers/games').status_code, 404)
-        for path in ('assets/' + 'b'*32, 'games/' + 'a'*32 + '/download', 'sessions/' + 'd'*32 + '/state'):
+        for path in ('assets/' + 'b'*32, 'games/' + 'a'*32 + '/download'):
             self.assertEqual(self.client.get('/auth/developers/' + path).status_code, 404)
-        self.call.assert_not_called()
 
     def test_admin_testing_works_with_public_rollout_disabled(self):
         with patch.dict(os.environ, {'DEVELOPER_SHOWCASE_ENABLED': '0'}):
@@ -163,10 +119,6 @@ class APITests(unittest.TestCase):
             self.assertEqual(self.client.get('/auth/developers/me').status_code, 200)
             self.assertEqual(self.client.post('/auth/developers/role', json={}).status_code, 200)
             self.assertEqual(self.client.get('/auth/developers/portal').status_code, 200)
-            self.call.return_value = {'cores': [{'available': False}]}
-            health = self.client.get('/auth/developers/admin/health').json()
-            self.assertFalse(health['public_enabled'])
-            self.assertTrue(health['reachable'])
             for user in (self.owner, self.other, None):
                 self.user = user
                 self.assertEqual(self.client.get('/auth/developers/games').status_code, 404)
@@ -175,25 +127,14 @@ class APITests(unittest.TestCase):
         with patch.dict(os.environ, {'DEVELOPER_SHOWCASE_ENABLED': '1', 'PROTECTED_ADMIN_ONLY': '1'}):
             self.user = self.owner
             self.assertEqual(self.client.get('/auth/developers/games').status_code, 404)
-            self.assertEqual(self.client.post('/auth/developers/sessions', json={'game_id': 'a'*32}).status_code, 404)
             self.user = self.admin
             self.assertEqual(self.client.get('/auth/developers/me').status_code, 200)
-
-    def test_admin_health_reports_missing_worker_without_claiming_playback_ready(self):
-        from fastapi import HTTPException
-        self.user = self.admin
-        self.call.side_effect = HTTPException(503, 'Protected worker unavailable')
-        body = self.client.get('/auth/developers/admin/health').json()
-        self.assertFalse(body['reachable'])
-        self.assertEqual(body['ready_systems'], 0)
 
     def test_player_cannot_self_assign_or_upload_or_see_private_game(self):
         self.user = self.other
         self.assertEqual(self.client.post('/auth/developers/role', json={}).status_code, 403)
         self.assertEqual(self.client.get('/auth/developers/portal').status_code, 403)
         self.assertEqual(self.client.get('/auth/developers/games').json()['games'], [])
-        self.assertEqual(self.client.post('/auth/developers/sessions', json={'game_id': 'a'*32}).status_code, 404)
-        self.call.assert_not_called()
 
     def test_admin_can_assign_self_without_losing_admin_role(self):
         self.user = self.admin
@@ -204,7 +145,6 @@ class APITests(unittest.TestCase):
     def test_logged_in_admin_can_upload_without_entering_user_id_or_launch_path(self):
         import json
         self.user = self.admin
-        self.call.return_value = {'key': 'e'*32, 'sha256': 'f'*64, 'entrypoint': 'auto/game.nes'}
         response = self.client.post('/auth/developers/games', data={
             'metadata': json.dumps({'title': 'Test'}), 'system': 'nes', 'rights_confirmed': 'true',
         }, files={'file': ('test.zip', archive([('auto/game.nes', b'test')]).read(), 'application/zip')})
@@ -212,14 +152,7 @@ class APITests(unittest.TestCase):
         game = self.db.get(DeveloperGame, response.json()['id'])
         self.assertEqual(game.owner_id, self.admin.id)
         self.assertEqual(game.entrypoint, 'auto/game.nes')
-
-    def test_cross_session_status_signaling_and_stop_are_denied_even_for_admin(self):
-        for user in (self.other, self.admin):
-            self.user = user
-            self.assertEqual(self.client.get('/auth/developers/sessions/' + 'd'*32).status_code, 404)
-            self.assertEqual(self.client.post('/auth/developers/sessions/' + 'd'*32 + '/offer', json={'type': 'offer', 'sdp': 'test'}).status_code, 404)
-            self.assertEqual(self.client.delete('/auth/developers/sessions/' + 'd'*32).status_code, 404)
-        self.call.assert_not_called()
+        self.assertTrue(Path(self.assets.name, game.asset_key, 'auto/game.nes').is_file())
 
     def test_public_metadata_never_contains_original_content_or_storage_identifiers(self):
         self.game.published = self.game.approved = True
@@ -227,14 +160,6 @@ class APITests(unittest.TestCase):
         body = self.client.get('/auth/developers/games').text
         for secret in ('asset_key', 'asset_hash', 'entrypoint', 'secret/game.nes', 'b'*32):
             self.assertNotIn(secret, body)
-
-    def test_unqualified_core_does_not_fall_back_to_browser(self):
-        from fastapi import HTTPException
-        self.call.side_effect = HTTPException(503, 'Not qualified')
-        response = self.client.post('/auth/developers/sessions', json={'game_id': 'a'*32})
-        self.assertEqual(response.status_code, 503)
-        self.assertNotIn('bytes', response.text)
-        self.assertNotIn('launcher', response.text)
 
     def test_unlimited_and_purchase_url_validation(self):
         payload = {'title': 'Test', 'purchase_url': 'javascript:alert(1)', 'demo_seconds': None}
@@ -245,15 +170,33 @@ class APITests(unittest.TestCase):
         self.assertIsNone(response.json()['demo_seconds'])
 
     def test_owner_can_upload_zip_but_never_emulator_core(self):
-        self.call.return_value = {'key': 'e'*32, 'sha256': 'f'*64}
         import json
         data = {'metadata': json.dumps({'title': 'My test', 'demo_seconds': 10}), 'entrypoint': 'game.nes', 'system': 'nes', 'rights_confirmed': 'true'}
         response = self.client.post('/auth/developers/games', data=data, files={'file': ('test.zip', archive([('game.nes', b'test')]).read(), 'application/zip')})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertNotIn('asset_key', response.text)
-        self.assertEqual(self.call.call_args.args[:2], ('POST', '/assets'))
+        self.assertEqual(len(list(Path(self.assets.name).iterdir())), 1)
         data['system'] = 'custom-core.so'
         self.assertEqual(self.client.post('/auth/developers/games', data=data, files={'file': ('test.zip', b'test')}).status_code, 422)
+
+    def test_bare_file_upload_is_wrapped_and_unsupported_sessions_are_gone(self):
+        import json
+        self.user = self.admin
+        response = self.client.post('/auth/developers/games', data={'metadata': json.dumps({'title': 'Bare'}), 'system': 'nes', 'rights_confirmed': 'true'},
+                                    files={'file': ('bare.nes', b'rom', 'application/octet-stream')})
+        self.assertEqual(response.status_code, 200, response.text)
+        game = self.db.get(DeveloperGame, response.json()['id'])
+        self.assertEqual(game.entrypoint, 'bare.nes')
+        for method, path in (('post', 'sessions'), ('get', 'cores'), ('get', 'admin/health'), ('get', 'admin/sessions')):
+            self.assertEqual(getattr(self.client, method)('/auth/developers/' + path).status_code in (404, 405), True)
+
+    def test_systems_list_and_invalid_package_is_rejected_cleanly(self):
+        import json
+        self.assertEqual(len(self.client.get('/auth/developers/systems').json()['systems']), 16)
+        response = self.client.post('/auth/developers/games', data={'metadata': json.dumps({'title': 'Bad'}), 'system': 'nes', 'rights_confirmed': 'true'},
+                                    files={'file': ('bad.zip', b'not a zip at all', 'application/zip')})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(list(Path(self.assets.name).iterdir()), [])
 
 
 if __name__ == '__main__':
