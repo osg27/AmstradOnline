@@ -27,11 +27,16 @@ describe('Discover New Games', () => {
       expect(page).toContain(field);
     }
   });
-  it('shows a friendly Demo completed message with the purchase link, never a generic error', () => {
-    expect(page).toContain('Demo completed');
+  it('ends a demo with a friendly thank-you card, a Buy full game button and a way back, never a generic error', () => {
+    expect(page).toContain('Thanks for playing!');
+    expect(page).toContain('Your demo time has ended.');
+    expect(page).toContain('Enjoyed the game? Support the developer and grab yourself a copy of the full version.');
+    expect(page).toContain('Buy full game');
+    expect(page).toContain('Discover more games');
+    expect(page).toContain('role="dialog"');
     expect(page).toContain("e.code === 'demo_allowance_used'");
-    expect(page).toContain('You have used your demo time');
-    expect(page).toContain('Buy the full game');
+    expect(page).toContain('You have already used your demo time for this game.');
+    expect(page).toContain('Demo completed');  // still shown on the game's card
     expect(page).toContain("returnTo: '/new-games'");
   });
   it('lets admins reset their own allowance without touching other players', () => {

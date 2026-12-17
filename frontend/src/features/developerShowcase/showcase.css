@@ -17,3 +17,15 @@
 .dev-notice h2{margin:0 0 4px;font-size:1.1rem}
 .dev-confirm{padding:12px 14px;border:1px solid #ff7768;border-radius:8px;background:#291918;margin-top:10px}
 .developer-shell [role=status]{padding:12px 14px;border-left:3px solid var(--green-bright);background:var(--surface-strong)}
+.dev-end-scrim{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,8,14,.78)}
+.dev-end-card{width:min(560px,100%);box-sizing:border-box;text-align:center;padding:28px 28px 24px;border-radius:16px;background:#131b2a;border:1px solid var(--line-strong);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.dev-end-icon{display:block;font-size:34px;line-height:1;color:var(--gold,#facc15)}
+.dev-end-game{margin:6px 0 0;color:var(--muted);font-size:13px;letter-spacing:.04em}
+.dev-end-card h2{margin:8px 0 10px;font-size:1.7rem;font-weight:800;color:var(--gold,#facc15)}
+.dev-end-lead{margin:0 0 10px;color:#fff;font-weight:600}
+.dev-end-sub{margin:0 0 14px;color:var(--muted)}
+.dev-end-buy,.dev-end-more{display:block;box-sizing:border-box;width:100%;padding:14px 16px;border-radius:10px;font-size:1rem;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
+.dev-end-buy{margin-top:8px;background:var(--gold,#facc15);color:#16130a;border:1px solid var(--gold,#facc15)}
+.dev-end-buy:hover{filter:brightness(1.07)}
+.dev-end-more{margin-top:12px;background:transparent;color:#fff;border:1px solid var(--line-strong)}
+.dev-end-more:hover{background:rgba(255,255,255,.06)}

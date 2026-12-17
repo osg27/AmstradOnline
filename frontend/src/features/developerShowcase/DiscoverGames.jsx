@@ -19,6 +19,29 @@ function PurchaseLink({ url }) {
   return url ? <a href={url} target="_blank" rel="noopener noreferrer">Buy the full game ↗</a> : null;
 }
 
+// Shown when a demo finishes (or the player tries to replay one whose time is used up).
+function DemoEndedCard({ notice, onClose }) {
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return <div className="dev-end-scrim" onClick={onClose}>
+    <section className="dev-end-card" role="dialog" aria-modal="true" aria-labelledby="dev-end-title" onClick={(event) => event.stopPropagation()}>
+      <i className="bi bi-controller dev-end-icon" aria-hidden="true" />
+      {notice.title && <p className="dev-end-game">{notice.title}</p>}
+      <h2 id="dev-end-title">Thanks for playing!</h2>
+      <p className="dev-end-lead">Your demo time has ended.</p>
+      {notice.allowanceUsed && <p className="dev-end-sub">You have already used your demo time for this game.</p>}
+      <p className="dev-end-sub">{notice.purchaseUrl
+        ? 'Enjoyed the game? Support the developer and grab yourself a copy of the full version.'
+        : 'Enjoyed the game? Support the developer by keeping an eye out for the full version.'}</p>
+      {notice.purchaseUrl && <a className="dev-end-buy" href={notice.purchaseUrl} target="_blank" rel="noopener noreferrer">Buy full game</a>}
+      <button type="button" className="dev-end-more" autoFocus onClick={onClose}>Discover more games</button>
+    </section>
+  </div>;
+}
+
 export default function DiscoverGames() {
   const isAdmin = localStorage.getItem('isAdmin') === 'true' || localStorage.getItem('isSuperAdmin') === 'true';
   const navigate = useNavigate();
@@ -67,10 +90,7 @@ export default function DiscoverGames() {
     <p className="developer-eyebrow">Independent games</p>
     <h1>Discover New Games</h1>
     <p>Try a demo of new games from independent developers, then support them if you like what you play.</p>
-    {notice && <section className="dev-notice" role="status"><h2>Demo completed</h2>
-      <p>{notice.allowanceUsed ? `You have used your demo time for ${notice.title}.` : `Your demo of ${notice.title} has finished.`}{' '}
-        {notice.purchaseUrl ? 'Enjoyed it? You can get the full game:' : 'Thanks for playing.'}</p>
-      <PurchaseLink url={notice.purchaseUrl} /></section>}
+    {notice && <DemoEndedCard notice={notice} onClose={() => setNotice(null)} />}
     {message && <p role="status">{message}</p>}
     {error && <p role="alert">{error}</p>}
     {games === null && !error && <p>Loading games…</p>}
