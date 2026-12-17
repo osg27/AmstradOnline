@@ -71,8 +71,12 @@ describe('developer portal deletion and messages', () => {
     expect(portal.match(/method: 'DELETE'/g)).toHaveLength(1);
   });
   it('reports success and failure for upload, approval, deletion, reset and gameplay', () => {
-    for (const text of ['was uploaded and encrypted', 'Upload failed', 'approved', 'was deleted', 'Could not delete the game', 'Demo time reset for', 'Could not start']) {
+    for (const text of ['was uploaded and encrypted', 'Upload failed', 'was deleted', 'Could not delete the game', 'Could not start']) {
       expect(portal).toContain(text);
+    }
+    const reviews = read('./GameReviews.jsx');
+    for (const text of ['approved', 'was deleted', 'Could not approve', 'Demo time reset for', 'Could not start']) {
+      expect(reviews).toContain(text);
     }
   });
 });
@@ -116,14 +120,11 @@ describe('developer nav item', () => {
     expect(hook).toContain('{ developer: Boolean(result.developer), admin: false }');
     expect(hook).toContain('{ developer: cached.developer, admin: false }');
   });
-  it('the Developer area admits developers and admins, and the portal hides admin tools from developers', () => {
+  it('the Developer area admits developers and admins, and the portal has no admin tools', () => {
     expect(read('./DeveloperAccess.jsx')).toContain('Boolean(user.admin || user.developer)');
     const portal = read('./DeveloperPortal.jsx');
-    expect(portal).toContain('{me?.admin && <>');
-    expect(portal).toContain("{admin && <div className=\"dev-actions\">");
     expect(portal).toContain('id="upload"');
     expect(portal).toContain('id="games"');
-    expect(portal).toContain('id="review"');
   });
   it('the New Games nav link stays admin-only', () => {
     expect(read('../../components/AppShell.jsx')).toContain('readRoles().isAdmin');
