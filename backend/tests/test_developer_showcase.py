@@ -160,6 +160,15 @@ class APITests(unittest.TestCase):
         self.assertTrue(Path(self.assets.name, game.asset_key + '.enc').is_file())
         self.assertFalse(Path(self.assets.name, game.asset_key).exists())  # no plaintext package tree
 
+    def test_admins_are_told_how_many_games_wait_for_review(self):
+        for user in (self.owner, self.other):
+            self.user = user
+            self.assertEqual(self.client.get('/auth/developers/admin/pending').status_code, 403)
+        self.user = self.admin
+        self.assertEqual(self.client.get('/auth/developers/admin/pending').json(), {'count': 1})
+        self.assertEqual(self.client.post('/auth/developers/games/' + 'a'*32 + '/approve').status_code, 200)
+        self.assertEqual(self.client.get('/auth/developers/admin/pending').json(), {'count': 0})
+
     def test_public_metadata_never_contains_original_content_or_storage_identifiers(self):
         self.game.published = self.game.approved = True
         self.db.commit()

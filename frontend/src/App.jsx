@@ -21,6 +21,7 @@ import ProfilePage from './pages/ProfilePage';
 import MameAchievementsPreviewPage from './pages/MameAchievementsPreviewPage';
 import TournamentNotifications from './components/TournamentNotifications';
 import DeveloperPortal from './features/developerShowcase/DeveloperPortal';
+import GameReviews from './features/developerShowcase/GameReviews';
 import DiscoverGames from './features/developerShowcase/DiscoverGames';
 import TestBuyPage from './features/developerShowcase/TestBuyPage';
 import DeveloperAccess from './features/developerShowcase/DeveloperAccess';
@@ -64,6 +65,7 @@ export default function App() {
       <Route path="/new-games" element={<PrivateRoute><DiscoverGames /></PrivateRoute>} />
       <Route path="/buy/test-game" element={<TestBuyPage />} />
       <Route path="/showcase" element={<Navigate to="/new-games" replace />} />
+      <Route path="/developer-reviews" element={<PrivateRoute><GameReviews /></PrivateRoute>} />
       <Route path="/developers" element={<PrivateRoute><DeveloperAccess><DeveloperPortal /></DeveloperAccess></PrivateRoute>} />
       <Route path="/developers/showcase" element={<Navigate to="/new-games" replace />} />
       <Route path="/experiments/mame-retroachievements" element={<PrivateRoute><MameAchievementsPreviewPage /></PrivateRoute>} />

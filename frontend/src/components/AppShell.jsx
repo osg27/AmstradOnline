@@ -18,6 +18,8 @@ const NAV_ITEMS = [
 // Developer Showcase listings. Admin-only until the public rollout.
 // Upload and manage games. Only for people with the Developer role, and admins.
 const DEVELOPER_ITEM = { to: '/developers', label: 'Developer', icon: 'bi-code-slash' };
+// Admins review uploaded games here; the badge counts games waiting for approval.
+const REVIEWS_ITEM = { to: '/developer-reviews', label: 'Reviews', icon: 'bi-patch-check-fill', badge: 'reviews' };
 const NEW_GAMES_ITEM = { to: '/new-games', label: 'New Games', icon: 'bi-stars' };
 
 function JoinRoomDialog({ onClose }) {
@@ -192,7 +194,9 @@ export default function AppShell({ children, className = '' }) {
   const baseItems = readRoles().isAdmin
     ? [...NAV_ITEMS.slice(0, 3), NEW_GAMES_ITEM, ...NAV_ITEMS.slice(3)]
     : NAV_ITEMS;
-  const navItems = developerRole?.developer ? [...baseItems, DEVELOPER_ITEM] : baseItems;
+  const withDeveloper = developerRole?.developer ? [...baseItems, DEVELOPER_ITEM] : baseItems;
+  const navItems = readRoles().isAdmin ? [...withDeveloper, REVIEWS_ITEM] : withDeveloper;
+  const [pendingReviews, setPendingReviews] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -234,14 +238,29 @@ export default function AppShell({ children, className = '' }) {
     };
   }, []);
 
+  // Admins are told when a developer has uploaded a game that needs reviewing.
+  useEffect(() => {
+    if (!readRoles().isAdmin) return undefined;
+    let cancelled = false;
+    const load = () => apiFetch('/auth/developers/admin/pending')
+      .then((result) => { if (!cancelled) setPendingReviews(Number(result.count) || 0); })
+      .catch(() => { if (!cancelled) setPendingReviews(0); });
+    load();
+    const timer = window.setInterval(load, 60000);
+    window.addEventListener('osg-reviews-changed', load);
+    return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener('osg-reviews-changed', load); };
+  }, []);
+
   const badgeFor = (item) => {
     if (item.badge === 'messages') return unread;
     if (item.badge === 'tournaments') return openTournaments;
+    if (item.badge === 'reviews') return pendingReviews;
     return 0;
   };
   const badgeLabel = (item) => {
     const count = badgeFor(item);
     if (!count) return item.label;
+    if (item.badge === 'reviews') return `${item.label}, ${count} waiting for review`;
     return item.badge === 'messages' ? `${item.label}, ${count} unread` : `${item.label}, ${count} open`;
   };
 

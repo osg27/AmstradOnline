@@ -32,7 +32,7 @@ export async function decryptGrant(grant, ciphertext, privateKey) {
 }
 
 
-export const PROTECTED_RETURN_PATHS = ['/new-games', '/developers'];
+export const PROTECTED_RETURN_PATHS = ['/new-games', '/developers', '/developer-reviews'];
 export function safeProtectedReturn(path) {
   return PROTECTED_RETURN_PATHS.includes(path) ? path : '/new-games';
 }

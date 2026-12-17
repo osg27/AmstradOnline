@@ -255,6 +255,13 @@ def review_games(user=Depends(get_current_user), db=Depends(get_db)):
     return {'games': [serialize(g, db) for g in db.query(DeveloperGame).all()]}
 
 
+@router.get('/admin/pending')
+def pending_reviews(user=Depends(get_current_user), db=Depends(get_db)):
+    if not is_admin_user(user):
+        raise HTTPException(403, 'Admin access required')
+    return {'count': db.query(DeveloperGame).filter_by(approved=False).count()}
+
+
 @router.post('/games/{game_id}/approve')
 def approve_game(game_id: str, user=Depends(get_current_user), db=Depends(get_db)):
     if not is_admin_user(user):

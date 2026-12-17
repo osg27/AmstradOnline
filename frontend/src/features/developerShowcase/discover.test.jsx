@@ -86,6 +86,23 @@ describe('test purchase page', () => {
   });
 });
 
+describe('game reviews', () => {
+  const reviews = read('./GameReviews.jsx');
+  const portal = read('./DeveloperPortal.jsx');
+  it('approval lives on an admin-only Reviews page with a nav badge, not on the developer page', () => {
+    expect(reviews).toContain('/approve');
+    expect(reviews).toContain('Play (admin preview)');
+    expect(reviews).toContain('if (me.admin)');
+    expect(portal).not.toContain('/approve');
+    expect(portal).not.toContain('/admin/games');
+    const shell = read('../../components/AppShell.jsx');
+    expect(shell).toContain("badge: 'reviews'");
+    expect(shell).toContain('/auth/developers/admin/pending');
+    expect(shell).toContain('readRoles().isAdmin ? [...withDeveloper, REVIEWS_ITEM]');
+    expect(read('../../App.jsx')).toContain('path="/developer-reviews"');
+  });
+});
+
 describe('developer nav item', () => {
   const shell = read('../../components/AppShell.jsx');
   const hook = read('./useDeveloperRole.js');
