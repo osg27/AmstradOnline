@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { apiFetch, clearAuthSession } from '../api/client';
-import DeveloperBar from '../features/developerShowcase/DeveloperBar';
+import { useDeveloperRole } from '../features/developerShowcase/useDeveloperRole';
 import PlayerAvatar from './PlayerAvatar';
 import logoUrl from '../../assets/Logo.png';
 import VerifyBanner from './VerifyBanner';
@@ -16,6 +16,8 @@ const NAV_ITEMS = [
 ];
 
 // Developer Showcase listings. Admin-only until the public rollout.
+// Upload and manage games. Only for people with the Developer role, and admins.
+const DEVELOPER_ITEM = { to: '/developers', label: 'Developer', icon: 'bi-code-slash' };
 const NEW_GAMES_ITEM = { to: '/new-games', label: 'New Games', icon: 'bi-stars' };
 
 function JoinRoomDialog({ onClose }) {
@@ -186,9 +188,11 @@ export default function AppShell({ children, className = '' }) {
   const [unread, setUnread] = useState(0);
   const [openTournaments, setOpenTournaments] = useState(0);
   // Server still enforces admin-only access; this only decides whether to show the link.
-  const navItems = readRoles().isAdmin
+  const developerRole = useDeveloperRole();
+  const baseItems = readRoles().isAdmin
     ? [...NAV_ITEMS.slice(0, 3), NEW_GAMES_ITEM, ...NAV_ITEMS.slice(3)]
     : NAV_ITEMS;
+  const navItems = developerRole?.developer ? [...baseItems, DEVELOPER_ITEM] : baseItems;
 
   useEffect(() => {
     let cancelled = false;
@@ -244,7 +248,6 @@ export default function AppShell({ children, className = '' }) {
   return (
     <div className={`osg-shell ${className}`}>
       <header className="osg-topbar">
-        <DeveloperBar />
         <div className="osg-topbar-in">
           <NavLink to="/lobby" className="osg-brand" aria-label="Old Style Gaming home">
             <img src={logoUrl} alt="" />

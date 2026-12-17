@@ -86,19 +86,16 @@ describe('test purchase page', () => {
   });
 });
 
-describe('developer header', () => {
-  const bar = read('./DeveloperBar.jsx');
+describe('developer nav item', () => {
+  const shell = read('../../components/AppShell.jsx');
   const hook = read('./useDeveloperRole.js');
-  it('is its own component, shown at the top of the site only to developers and admins', () => {
-    expect(read('../../components/AppShell.jsx')).toContain('<DeveloperBar />');
-    expect(bar).toContain('if (!role?.developer) return null;');
+  it('is one Developer item in the main nav, shown only to developers and admins', () => {
+    expect(shell).toContain("{ to: '/developers', label: 'Developer'");
+    expect(shell).toContain('developerRole?.developer ? [...baseItems, DEVELOPER_ITEM] : baseItems');
     expect(hook).toContain("apiFetch('/auth/developers/me')");
+    expect(shell).not.toContain('DeveloperBar');
   });
-  it('gives developers only developer links; review and approvals need the admin role', () => {
-    expect(bar).toContain('Upload a game');
-    expect(bar).toContain('My games');
-    expect(bar).toMatch(/role\.admin \? <Link to="\/developers#review">Review &amp; approvals<\/Link> : null/);
-    // A developer-role user is never treated as an admin by the client.
+  it('never treats a developer-role user as an admin on the client', () => {
     expect(hook).toContain('{ developer: Boolean(result.developer), admin: false }');
     expect(hook).toContain('{ developer: cached.developer, admin: false }');
   });
