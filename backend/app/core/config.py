@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     PROTECTED_ADMIN_ONLY: bool = True
     # Private directory for uploaded developer games (never served publicly).
     DEVELOPER_ASSET_ROOT: str = '/var/lib/osg-protected/assets'
+    # 32 random bytes, base64 or hex. Set once; never regenerate (it unwraps every upload's key).
+    DEVELOPER_MASTER_KEY: SecretStr = SecretStr('')
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

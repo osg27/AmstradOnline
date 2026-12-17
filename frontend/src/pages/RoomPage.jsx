@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { unzipSync, zipSync } from 'fflate';
 import { API_BASE_URL, apiFetch } from '../api/client';
+import { safeProtectedReturn } from '../features/developerShowcase/protectedCrypto';
+import { endProtectedSession, openProtectedGame, reportProtectedLoaded } from '../features/developerShowcase/securePlay';
 import RoomChat from '../components/RoomChat';
 import { createHeldKeyTracker, isTextEntryElement, releaseTextEntryFocus } from '../features/room-ui/inputFocus';
 import SocialSidebar from '../components/SocialSidebar';
@@ -215,6 +217,20 @@ function buildX68000FirmwarePayload(fileName, archiveBytes) {
   }
 
   return { type: 'x68000_firmware', fileName, bytes: new Uint8Array(archiveBytes), files };
+}
+
+// Developer Showcase demo launched from the Showcase/Portal (metadata only; never game bytes).
+function readProtectedLaunch(localGameId) {
+  try {
+    const pending = JSON.parse(sessionStorage.getItem('oldstylegaming:pendingLocalGame') || 'null');
+    return pending?.source === 'developer-showcase' && pending.id === localGameId ? pending : null;
+  } catch {
+    return null;
+  }
+}
+
+function formatDemoTime(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 function getSafeLibraryReturnPath(value) {
@@ -857,6 +873,11 @@ export default function RoomPage() {
   const tournamentCode = searchParams.get('tournament')?.toUpperCase() || '';
   const libraryReturnPath = getSafeLibraryReturnPath(searchParams.get('returnTo'));
   const [obsCaptureMode, setObsCaptureMode] = useState(false);
+  // Protected Developer Showcase demo: when set, ROM loading/export/recording features stay off.
+  const [protectedLaunch] = useState(() => readProtectedLaunch(searchParams.get('localGame')));
+  const [protectedDemo, setProtectedDemo] = useState(null);
+  const [protectedLeft, setProtectedLeft] = useState(null);
+  const protectedSessionRef = useRef(null);
 
   useEffect(() => {
     document.title = obsCaptureMode ? 'Old Style Gaming - OBS Game Window' : 'Old Style Gaming - Game Capture';
@@ -5648,7 +5669,7 @@ export default function RoomPage() {
   }, [isSerialLink, isHost, isSoloMode, room]);
 
   function openDiskPicker() {
-    if (!canControlLocalEmulator) return;
+    if (!canControlLocalEmulator || protectedLaunch) return;
 
     fileInputRef.current?.click();
   }
@@ -6450,7 +6471,7 @@ export default function RoomPage() {
   }
 
   function openSwapDiskPicker() {
-    if (!canControlLocalEmulator || (!isAmigaFamily && !isC64 && !isAtariSt) || !hostStarted) return;
+    if (!canControlLocalEmulator || protectedLaunch || (!isAmigaFamily && !isC64 && !isAtariSt) || !hostStarted) return;
 
     if (isC64) {
       if (c64MediaCount < 2) {
@@ -7143,6 +7164,100 @@ export default function RoomPage() {
     }
   }
 
+  function finishProtectedDemo(reason) {
+    const session = protectedSessionRef.current;
+    if (!session || session.done) return;
+    session.done = true;
+    endProtectedSession(session.id);
+    // Tear the emulator down before leaving so its decrypted copy of the game is dropped.
+    if (emulatorFrameRef.current) emulatorFrameRef.current.src = 'about:blank';
+    ['oldstylegaming-nes-rom-reload-v1', 'oldstylegaming-snes-rom-reload-v1'].forEach((name) => window.caches?.delete(name).catch(() => {}));
+    setProtectedDemo(null);
+    navigate(session.returnTo, {
+      replace: true,
+      state: reason === 'expired' ? { demoEnded: { title: session.title, purchaseUrl: session.purchaseUrl } } : undefined,
+    });
+  }
+
+  async function loadProtectedShowcaseGame(pending, isCancelled) {
+    // The launch record is metadata only. Removing it means a refresh cannot silently replay the launch.
+    sessionStorage.removeItem('oldstylegaming:pendingLocalGame');
+    setLoadedDiskName(pending.title || 'Developer demo');
+    setStatus('Securing your demo');
+    let opened = null;
+    try {
+      opened = await openProtectedGame(pending.developerGameId, pending.mode);
+      const { grant } = opened;
+      protectedSessionRef.current = {
+        id: grant.session_id,
+        returnTo: safeProtectedReturn(pending.returnTo),
+        title: grant.game?.title || pending.title,
+        purchaseUrl: grant.game?.purchase_url || '',
+        done: false,
+      };
+      setProtectedDemo({ phase: 'loading' });
+      let file = new File([opened.bytes], grant.file_name, { type: 'application/octet-stream' });
+      opened.bytes.fill(0);
+      opened.bytes = null;
+      if (isCancelled()) throw new Error('cancelled');
+      setStatus('Loading demo');
+      const loaded = await handleDiskSelected({ target: { files: [file], dataset: {}, value: '' } });
+      file = null;
+      if (!loaded) throw new Error('The demo could not be loaded.');
+      if (isCancelled()) throw new Error('cancelled');
+      if (!hostStartedRef.current && !hostStartingRef.current) await startHostSession();
+      if (!hostStartedRef.current) throw new Error('The emulator did not start. Amiga demos need a Kickstart ROM set up first.');
+      await waitForEmulatorCanvas(emulatorFrameRef.current);
+      if (isCancelled()) throw new Error('cancelled');
+      // Only now, with the game running, does the server start the demo clock.
+      const started = await reportProtectedLoaded(grant.session_id);
+      setProtectedDemo({
+        phase: 'playing',
+        endsAt: started.remaining_seconds == null ? null : performance.now() + started.remaining_seconds * 1000,
+      });
+    } catch (err) {
+      if (opened?.bytes) opened.bytes.fill(0);
+      const session = protectedSessionRef.current;
+      if (session && !session.done) {
+        session.done = true;
+        endProtectedSession(session.id);
+      }
+      setProtectedDemo(null);
+      if (err.message !== 'cancelled') {
+        setError(err.message);
+        setStatus('Demo could not start');
+        addLog(`Developer demo error: ${err.message}`);
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!protectedDemo || protectedDemo.phase !== 'playing' || protectedDemo.endsAt == null) return undefined;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((protectedDemo.endsAt - performance.now()) / 1000));
+      setProtectedLeft(left);
+      if (left <= 0) finishProtectedDemo('expired');
+    };
+    tick();
+    const timer = window.setInterval(tick, 500);
+    return () => window.clearInterval(timer);
+  }, [protectedDemo]);
+
+  useEffect(() => {
+    const end = () => {
+      const session = protectedSessionRef.current;
+      if (session && !session.done) {
+        session.done = true;
+        endProtectedSession(session.id);
+      }
+    };
+    window.addEventListener('pagehide', end);
+    return () => {
+      window.removeEventListener('pagehide', end);
+      end();
+    };
+  }, []);
+
   useEffect(() => {
     if (
       !(localGameId || localReleaseId || (isAmigaLink && sharedLinkGameId))
@@ -7553,6 +7668,11 @@ export default function RoomPage() {
           if (!loaded || cancelled) return;
           sessionStorage.removeItem('oldstylegaming:pendingLocalGame');
           if (!hostStartedRef.current && !hostStartingRef.current) await startHostSession();
+          return;
+        }
+
+        if (pendingGame?.id === localGameId && pendingGame.source === 'developer-showcase') {
+          await loadProtectedShowcaseGame(pendingGame, () => cancelled);
           return;
         }
 
@@ -7991,7 +8111,7 @@ export default function RoomPage() {
   const supportsRetroAchievements = (isMegaDrive || isMasterSystem || isSnes || isNes || roomSystem === 'cpc') && isHost;
   // Automatic scoreboards (imported memory definitions) for the four console systems, solo play only.
   const supportsAutoScores = (isMegaDrive || isMasterSystem || isSnes || isNes) && isHost === true;
-  const recordingCategoryVisible = GAME_RECORDING_ENABLED && canControlLocalEmulator && (SUPPORTER_UI_ENABLED || canRecordEntitlement);
+  const recordingCategoryVisible = GAME_RECORDING_ENABLED && !protectedLaunch && canControlLocalEmulator && (SUPPORTER_UI_ENABLED || canRecordEntitlement);
   const recordingAvailable = Boolean(recordingAdapter.supported && hostStarted && loadedDiskName && typeof window.MediaRecorder === 'function');
   const showHighScores = (supportsMameScoreboard && Boolean(loadedDiskName)) || supportsAmigaScoreboard;
   const showPlayersCategory = !isSoloMode || !supportsMameScoreboard;
@@ -9450,6 +9570,17 @@ export default function RoomPage() {
           />
         )}
       </RoomTheatre>
+
+      {protectedLaunch ? (
+        <div
+          role="status"
+          style={{ position: 'fixed', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 9999, padding: '6px 14px', borderRadius: 999, background: 'rgba(0,0,0,.75)', color: '#fff', fontWeight: 700, pointerEvents: 'none' }}
+        >
+          {protectedDemo?.phase === 'playing'
+            ? (protectedDemo.endsAt == null ? 'Developer preview' : `Demo time left ${formatDemoTime(protectedLeft ?? 0)}`)
+            : 'Preparing demo…'}
+        </div>
+      ) : null}
 
       {canControlLocalEmulator ? (
         <>

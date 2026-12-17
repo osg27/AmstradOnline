@@ -10,10 +10,11 @@ describe('developer portal upload flow', () => {
     expect(source).toContain('SYSTEM_NAMES[c.system]');
     expect(source).toContain('Upload game');
   });
-  it('has no playback path: no sessions, worker status or player route', () => {
-    expect(source).not.toContain('/sessions');
+  it('launches only through the encrypted protected-play flow', () => {
+    expect(source).toContain('launchProtectedGame');
+    expect(source).toContain('game.room_system');
     expect(source).not.toContain('developer-play');
     expect(source).not.toContain('/admin/health');
-    expect(source).toContain('disabled title="Playback is temporarily unavailable"');
+    expect(source).not.toContain('createObjectURL');
   });
 });

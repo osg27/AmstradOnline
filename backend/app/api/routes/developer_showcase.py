@@ -1,11 +1,15 @@
 """Developer Showcase metadata and private uploads. There is no asset GET endpoint and
 no playback: developer games are listed but cannot currently be played."""
+import base64
+import binascii
 import os
 import re
 import uuid
 import zipfile
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 from app.api.routes.admin import get_current_user
@@ -13,9 +17,18 @@ from app.api.routes.auth import is_admin_user
 from app.core.database import get_db
 from app.models.user import User
 from app.core.config import settings
-from app.models.developer_game import DeveloperGame, DeveloperProfile
+from app.models.developer_game import DeveloperGame, DeveloperProfile, DeveloperSession
+from app.protected import crypto
 from app.protected.registry import CORES
-from app.protected.storage import MAX_UPLOAD, delete_asset, safe_relative, store_upload
+from app.protected.storage import MAX_UPLOAD, delete_asset, encrypted_asset, safe_relative, store_upload
+
+# Systems whose emulator/loader paths have been audited for protected play.
+# Developer system id -> RoomPage system. Enable others one at a time.
+PLAYABLE_ROOM_SYSTEMS = {'amiga': 'amiga'}
+STARTUP_SECONDS = 150            # time allowed to download, decrypt and load before the demo clock starts
+MAX_SESSION_SECONDS = 12 * 3600  # ceiling for unlimited/preview sessions
+MAX_CONTENT_FETCHES = 2          # one retry for a dropped connection
+MAX_ABANDONED_PER_HOUR = 5       # sessions that never reached "loaded"
 
 
 def enabled():
@@ -93,7 +106,8 @@ def require_developer(user=Depends(get_current_user), db=Depends(get_db)):
 def serialize(game):
     # Deliberately no asset key/hash, entrypoint or internal worker paths.
     return {key: getattr(game, key) for key in (
-        'id', 'title', 'system', 'description', 'purchase_url', 'demo_seconds', 'published', 'approved')}
+        'id', 'title', 'system', 'description', 'purchase_url', 'demo_seconds', 'published', 'approved')} | {
+        'room_system': PLAYABLE_ROOM_SYSTEMS.get(game.system)}
 
 
 def owned_game(game_id, user, db):
@@ -162,6 +176,8 @@ def upload_game(metadata: str = Form(..., max_length=10000), system: str = Form(
                              nested_zip=system == 'arcade' and not entrypoint)
     except zipfile.BadZipFile:
         raise HTTPException(422, 'That is not a valid ZIP archive') from None
+    except crypto.EncryptionNotConfigured:
+        raise HTTPException(503, 'Developer game encryption is not configured') from None
     except ValueError as error:
         raise HTTPException(422, str(error)[:200]) from None
     except OSError:
@@ -204,3 +220,169 @@ def approve_game(game_id: str, user=Depends(get_current_user), db=Depends(get_db
     game.approved = True
     db.commit()
     return serialize(game)
+
+
+# ---------------------------------------------------------------- protected play
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def aware(value):
+    return value if value is None or value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+class SessionRequest(BaseModel):
+    client_key: str = Field(min_length=80, max_length=120)  # base64 X9.62 uncompressed P-256 point
+    # Owners/admins preview without a time limit unless they ask to test the timed demo.
+    mode: str = Field(default='preview', pattern='^(preview|demo)$')
+
+
+def owned_session(session_id, user, db):
+    session = db.get(DeveloperSession, session_id)
+    # Admins do not get other people's sessions: keys and content are per-session.
+    if not session or session.user_id != user.id:
+        raise HTTPException(404, 'Session not found')
+    return resolve(session, db)
+
+
+def resolve(session, db):
+    """Lazily apply startup timeout and expiry so the database is the source of truth."""
+    current = now()
+    if session.status == 'starting' and current > aware(session.created_at) + timedelta(seconds=STARTUP_SECONDS):
+        session.status = 'failed'
+        session.ended_at = current
+        db.commit()
+    elif session.status == 'active' and session.expires_at and current >= aware(session.expires_at):
+        session.status = 'expired'
+        session.ended_at = session.expires_at
+        db.commit()
+    return session
+
+
+def used_seconds(db, user_id, game_id, current):
+    """Demo time this user has already consumed on this game, across all sessions."""
+    total = 0.0
+    for item in db.query(DeveloperSession).filter(
+            DeveloperSession.user_id == user_id, DeveloperSession.game_id == game_id,
+            DeveloperSession.started_at.isnot(None), DeveloperSession.preview.is_(False)):
+        end = min(value for value in (aware(item.ended_at), aware(item.expires_at), current) if value is not None)
+        total += max(0.0, (end - aware(item.started_at)).total_seconds())
+    return total
+
+
+def remaining_for(game, user_id, db, current, preview):
+    if preview or game.demo_seconds is None:
+        return None
+    return max(0, int(game.demo_seconds - used_seconds(db, user_id, game.id, current)))
+
+
+def session_view(session, game):
+    remaining = None
+    if session.status == 'active' and session.expires_at and not session.preview and game.demo_seconds is not None:
+        remaining = max(0, int((aware(session.expires_at) - now()).total_seconds()))
+    return {'id': session.id, 'status': session.status, 'preview': session.preview, 'remaining_seconds': remaining}
+
+
+@router.post('/games/{game_id}/sessions')
+def start_session(game_id: str, body: SessionRequest, user=Depends(get_current_user), db=Depends(get_db)):
+    game = db.get(DeveloperGame, game_id)
+    admin = is_admin_user(user)
+    owner = bool(game and game.owner_id == user.id and developer(user, db))
+    if not game or not ((game.published and game.approved) or admin or owner):
+        raise HTTPException(404, 'Game not found')
+    if game.system not in PLAYABLE_ROOM_SYSTEMS:
+        raise HTTPException(403, 'Playback is not enabled for this system yet')
+    try:
+        crypto.master_key()
+        blob, meta = encrypted_asset(asset_root(), game.asset_key)
+        content_key = crypto.unwrap_content_key(meta, game.asset_key)
+    except crypto.EncryptionNotConfigured:
+        raise HTTPException(503, 'Developer game encryption is not configured') from None
+    except (ValueError, OSError):
+        raise HTTPException(409, 'This game must be re-uploaded before it can be played') from None
+    try:
+        client_public = base64.b64decode(body.client_key, validate=True)
+    except (ValueError, binascii.Error):
+        raise HTTPException(422, 'Invalid browser key') from None
+    current = now()
+    session_id = uuid.uuid4().hex
+    try:
+        server_public, wrapped = crypto.wrap_for_client(content_key, client_public, session_id)
+    except ValueError:
+        raise HTTPException(422, 'Invalid browser key') from None
+    preview = (admin or owner) and body.mode == 'preview'
+    remaining = remaining_for(game, user.id, db, current, preview)
+    if remaining is not None and remaining <= 0:
+        raise HTTPException(403, 'The demo time for this game has been used')
+    abandoned = db.query(DeveloperSession).filter(
+        DeveloperSession.user_id == user.id, DeveloperSession.started_at.is_(None),
+        DeveloperSession.created_at > current - timedelta(hours=1)).count()
+    if abandoned >= MAX_ABANDONED_PER_HOUR:
+        raise HTTPException(429, 'Too many demo starts. Try again later.')
+    # One live session per user and game. Ending the old one stops its clock.
+    for old in db.query(DeveloperSession).filter(
+            DeveloperSession.user_id == user.id, DeveloperSession.game_id == game.id,
+            DeveloperSession.status.in_(('starting', 'active'))):
+        old.status, old.ended_at = 'ended', current
+    db.add(DeveloperSession(id=session_id, game_id=game.id, user_id=user.id, status='starting',
+                            created_at=current, preview=preview, fetches=0))
+    db.commit()
+    return {'session_id': session_id, 'server_key': base64.b64encode(server_public).decode(),
+            'wrapped_key': base64.b64encode(wrapped).decode(), 'file_name': meta.get('file_name', 'game.zip'),
+            'size': meta.get('size'), 'startup_seconds': STARTUP_SECONDS, 'preview': preview,
+            'allowance_seconds': remaining, 'game': {**serialize(game), 'title': clean_title(game.title)}}
+
+
+@router.get('/sessions/{session_id}/content')
+def session_content(session_id: str, user=Depends(get_current_user), db=Depends(get_db)):
+    """Ciphertext only. Useless without the per-session wrapped key."""
+    session = owned_session(session_id, user, db)
+    if session.status not in ('starting', 'active'):
+        raise HTTPException(410, 'This demo session has ended')
+    if session.fetches >= MAX_CONTENT_FETCHES:
+        raise HTTPException(429, 'This session has already downloaded the game')
+    game = db.get(DeveloperGame, session.game_id)
+    try:
+        blob, _meta = encrypted_asset(asset_root(), game.asset_key)
+    except (ValueError, OSError):
+        raise HTTPException(404, 'Game package unavailable') from None
+    session.fetches += 1
+    db.commit()
+    return FileResponse(blob, media_type='application/octet-stream',
+                        headers={'Cache-Control': 'no-store', 'Pragma': 'no-cache'})
+
+
+@router.post('/sessions/{session_id}/started')
+def session_started(session_id: str, user=Depends(get_current_user), db=Depends(get_db)):
+    """The browser reports the emulator loaded the game; only now does the demo clock run."""
+    session = owned_session(session_id, user, db)
+    game = db.get(DeveloperGame, session.game_id)
+    if session.status == 'starting':
+        current = now()
+        remaining = remaining_for(game, user.id, db, current, session.preview)
+        if remaining is not None and remaining <= 0:
+            session.status, session.ended_at = 'ended', current
+            db.commit()
+            raise HTTPException(403, 'The demo time for this game has been used')
+        session.status, session.started_at = 'active', current
+        session.expires_at = current + timedelta(seconds=min(remaining or MAX_SESSION_SECONDS, MAX_SESSION_SECONDS))
+        db.commit()
+    elif session.status != 'active':
+        raise HTTPException(410, 'This demo session has ended')
+    return session_view(session, game)
+
+
+@router.get('/sessions/{session_id}')
+def session_status(session_id: str, user=Depends(get_current_user), db=Depends(get_db)):
+    session = owned_session(session_id, user, db)
+    return session_view(session, db.get(DeveloperGame, session.game_id))
+
+
+@router.delete('/sessions/{session_id}')
+def end_session(session_id: str, user=Depends(get_current_user), db=Depends(get_db)):
+    session = owned_session(session_id, user, db)
+    if session.status in ('starting', 'active'):
+        session.status, session.ended_at = 'ended', now()
+        db.commit()
+    return session_view(session, db.get(DeveloperGame, session.game_id))

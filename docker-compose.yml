@@ -27,6 +27,8 @@ services:
       - tournament_roms:/app/storage/tournaments
       - link_game_disks:/app/storage/link-games
       - arcade_samples:/app/storage/arcade_samples
+      # Encrypted Developer Showcase uploads (DEVELOPER_ASSET_ROOT default). Must persist across redeploys.
+      - developer_assets:/var/lib/osg-protected/assets
     env_file:
       - .env
     ports:
@@ -53,3 +55,4 @@ volumes:
   tournament_roms:
   link_game_disks:
   arcade_samples:
+  developer_assets:

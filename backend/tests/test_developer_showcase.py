@@ -1,4 +1,5 @@
 """Developer Showcase: isolated DB, synthetic packages, private uploads."""
+import base64
 import io
 import os
 import stat
@@ -21,6 +22,10 @@ from app.models.user import User
 from app.models.developer_game import DeveloperGame, DeveloperProfile
 from app.protected.registry import CORES
 from app.protected.storage import package_zip, safe_relative, store_upload
+from app.models.developer_game import DeveloperSession
+
+
+MASTER = base64.b64encode(os.urandom(32)).decode()
 
 
 def archive(entries):
@@ -101,7 +106,7 @@ class APITests(unittest.TestCase):
         self.enabled = patch.dict(os.environ, {'DEVELOPER_SHOWCASE_ENABLED': '1', 'PROTECTED_ADMIN_ONLY': '0'})
         self.enabled.start()
         self.assets = tempfile.TemporaryDirectory()
-        self.root = patch.dict(os.environ, {'DEVELOPER_ASSET_ROOT': self.assets.name})
+        self.root = patch.dict(os.environ, {'DEVELOPER_ASSET_ROOT': self.assets.name, 'DEVELOPER_MASTER_KEY': MASTER})
         self.root.start()
 
     def tearDown(self):
@@ -152,7 +157,8 @@ class APITests(unittest.TestCase):
         game = self.db.get(DeveloperGame, response.json()['id'])
         self.assertEqual(game.owner_id, self.admin.id)
         self.assertEqual(game.entrypoint, 'auto/game.nes')
-        self.assertTrue(Path(self.assets.name, game.asset_key, 'auto/game.nes').is_file())
+        self.assertTrue(Path(self.assets.name, game.asset_key + '.enc').is_file())
+        self.assertFalse(Path(self.assets.name, game.asset_key).exists())  # no plaintext package tree
 
     def test_public_metadata_never_contains_original_content_or_storage_identifiers(self):
         self.game.published = self.game.approved = True
@@ -175,7 +181,7 @@ class APITests(unittest.TestCase):
         response = self.client.post('/auth/developers/games', data=data, files={'file': ('test.zip', archive([('game.nes', b'test')]).read(), 'application/zip')})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertNotIn('asset_key', response.text)
-        self.assertEqual(len(list(Path(self.assets.name).iterdir())), 1)
+        self.assertEqual(sorted(p.suffix for p in Path(self.assets.name).iterdir()), ['.enc', '.json'])
         data['system'] = 'custom-core.so'
         self.assertEqual(self.client.post('/auth/developers/games', data=data, files={'file': ('test.zip', b'test')}).status_code, 422)
 

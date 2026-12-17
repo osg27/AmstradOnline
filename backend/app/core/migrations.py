@@ -307,3 +307,13 @@ def ensure_runtime_columns(engine):
                     text(f"UPDATE tournament_notifications SET actor_score = actor_score * 10 WHERE {tournament_filter}"),
                     definition,
                 )
+
+        if "developer_sessions" in table_names:
+            session_columns = {column["name"] for column in inspector.get_columns("developer_sessions")}
+            for column in ("started_at", "expires_at", "ended_at"):
+                if column not in session_columns:
+                    connection.execute(text(f"ALTER TABLE developer_sessions ADD COLUMN {column} {timestamp_type}"))
+            if "fetches" not in session_columns:
+                connection.execute(text("ALTER TABLE developer_sessions ADD COLUMN fetches INTEGER NOT NULL DEFAULT 0"))
+            if "preview" not in session_columns:
+                connection.execute(text(f"ALTER TABLE developer_sessions ADD COLUMN preview BOOLEAN NOT NULL DEFAULT {false_default}"))

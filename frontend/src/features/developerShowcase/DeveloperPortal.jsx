@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../api/client';
 import AppShell from '../../components/AppShell';
+import { launchProtectedGame } from './securePlay';
 import './showcase.css';
 
 const SYSTEM_NAMES = { cpc: 'Amstrad CPC', spectrum: 'ZX Spectrum', c64: 'Commodore 64', msx: 'MSX / MSX2', atari8: 'Atari 8-bit', atarist: 'Atari ST', amiga: 'Amiga / AGA / CD32', x68000: 'Sharp X68000', mastersystem: 'Master System', megadrive: 'Mega Drive', nes: 'NES', snes: 'SNES', pcengine: 'PC Engine', playstation: 'PlayStation', saturn: 'Saturn', arcade: 'Arcade' };
@@ -19,6 +20,10 @@ export default function DeveloperPortal() {
   const [systems, setSystems] = useState([]);
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const [selected, setSelected] = useState('cpc');
+  const navigate = useNavigate();
+  async function play(game, mode) {
+    await action(() => launchProtectedGame({ game, mode, returnTo: '/developers', navigate }));
+  }
   async function refresh() {
     const roles = await apiFetch(base + '/me'); setMe(roles);
     setSystems((await apiFetch(base + '/systems')).systems);
@@ -43,11 +48,12 @@ export default function DeveloperPortal() {
         purchase_url: data.get('purchase_url'), demo_seconds: Number(data.get('demo_seconds')) || null, published: false }));
       await apiFetch(base + '/games', { method: 'POST', body: data });
       form.reset();
-      setMessage('Game uploaded. Playback is temporarily unavailable, so it is saved for review only.');
+      setMessage('Game uploaded and encrypted. Use its card below to preview it.');
     });
   }
   const card = (game, admin = false) => <article key={game.id}><h3>{cleanTitle(game.title)}</h3><p>{game.system} · {game.approved ? 'Approved' : 'Awaiting review'} · {game.published ? 'Publication requested' : 'Private'}</p>
-    <button disabled title="Playback is temporarily unavailable">Play (temporarily unavailable)</button>
+    <button disabled={busy || !game.room_system} onClick={() => play(game, 'preview')}>{game.room_system ? (admin ? 'Play (admin preview)' : 'Private preview') : 'Playback coming soon for this system'}</button>
+    {game.room_system && <button className="secondary" disabled={busy} onClick={() => play(game, 'demo')}>Test timed demo</button>}
     <form onSubmit={event => { event.preventDefault(); const values = new FormData(event.currentTarget);
       action(() => apiFetch(base + '/games/' + game.id, { method: 'PUT', body: JSON.stringify({ title: game.title,
         description: game.description, purchase_url: values.get('purchase_url'), demo_seconds: values.get('unlimited') ? null : Number(values.get('demo_seconds')),
@@ -61,7 +67,7 @@ export default function DeveloperPortal() {
   return <AppShell><main className="developer-shell"><nav><Link to="/developers/showcase">← Showcase preview</Link><Link to="/lobby">Old Style Gaming</Link></nav>
     <h1>Developer Portal</h1>{error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
     {me && !me.developer && <p>A site administrator must assign you the Developer role before uploading.</p>}
-    {me?.developer && <><section><h2>Add a game to test</h2><p>Choose your game ZIP and its system. The launch file is detected automatically. Playback is temporarily unavailable.</p><form onSubmit={upload}><fieldset disabled={busy}>
+    {me?.developer && <><section><h2>Add a game to test</h2><p>Choose your game ZIP and its system. The launch file is detected automatically.</p><form onSubmit={upload}><fieldset disabled={busy}>
       <label>Game title<input name="title" required maxLength="120" placeholder="Filled in from the file name" /></label>
       <details><summary>Description (optional)</summary><label>Description<textarea name="description" maxLength="4000" /></label></details>
       <label>System<select name="system" value={selected} onChange={e => setSelected(e.target.value)}>{systems.map(c => <option key={c.system} value={c.system}>{SYSTEM_NAMES[c.system] || c.system}</option>)}</select></label>

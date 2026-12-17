@@ -1,11 +1,11 @@
 """Private ZIP packaging for developer uploads. Never used by the normal game library."""
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import stat
-import tempfile
 import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -153,35 +153,79 @@ def asset_path(root_path, key):
     return path
 
 
-def store_upload(source, filename, root_path, entrypoint, extensions, nested_zip=None):
-    """Package an upload into private storage. Bare files are wrapped so the
-    launch file is known without asking developers for entry-point paths."""
+def _remove_tree(path):
+    """Remove a package tree whose files and directories are read-only."""
+    path = Path(path)
+    if path.is_dir():
+        for item in [path, *path.rglob('*')]:
+            os.chmod(item, 0o700)
+    shutil.rmtree(path)
+
+
+def store_upload(source, filename, root_path, entrypoint, extensions, nested_zip=False):
+    """Validate an upload with package_zip (in a scratch directory that is then
+    discarded), then store ONLY the AES-256-GCM encrypted original bytes.
+
+    Layout: <root>/<key>.enc (nonce || ciphertext || tag) and <root>/<key>.json
+    (wrapped content key + original file name). Raises EncryptionNotConfigured
+    before touching disk when the master key is missing or invalid."""
+    from app.protected import crypto
+    crypto.master_key()  # fail closed first
     root = private_root(root_path)
     if shutil.disk_usage(root).free < 2 * 1024**3:
         raise ValueError('Private storage is full')
     name = filename.replace('\\', '/').split('/')[-1] or 'game.zip'
+    safe_relative(name)
     source.seek(0)
-    if nested_zip or not zipfile.is_zipfile(source):
-        source.seek(0)
-        safe_relative(name)
+    original = source.read(MAX_UPLOAD + 1)
+    if len(original) > MAX_UPLOAD:
+        raise ValueError('Upload exceeds 128 MiB')
+    scratch = root / ('.scratch-' + uuid.uuid4().hex)
+    scratch.mkdir(mode=0o700)
+    try:
+        is_zip = zipfile.is_zipfile(io.BytesIO(original))
         if nested_zip and not name.lower().endswith('.zip'):
             raise ValueError('Invalid archive name')
-        with tempfile.TemporaryFile(dir=root) as wrapper:
+        if nested_zip or not is_zip:
+            # Wrap bare files / arcade ROM-set zips only to learn the launch file.
+            wrapper = io.BytesIO()
             with zipfile.ZipFile(wrapper, 'w') as package:
-                with package.open(name, 'w', force_zip64=True) as target:
-                    shutil.copyfileobj(source, target, 65536)
+                package.writestr(name, original)
             wrapper.seek(0)
-            return package_zip(wrapper, root, name, extensions if not nested_zip else ('zip',))
-    source.seek(0)
-    return package_zip(source, root, entrypoint, extensions)
+            checked = package_zip(wrapper, scratch, name, ('zip',) if nested_zip else extensions)
+        else:
+            checked = package_zip(io.BytesIO(original), scratch, entrypoint, extensions)
+    finally:
+        _remove_tree(scratch)
+    key = uuid.uuid4().hex
+    blob, meta = crypto.encrypt_asset(original, key)
+    meta.update({'file_name': name, 'size': len(original)})
+    try:
+        for suffix, data in (('.enc', blob), ('.json', json.dumps(meta).encode())):
+            with (root / (key + suffix)).open('xb') as handle:
+                handle.write(data)
+            os.chmod(root / (key + suffix), 0o600)
+    except Exception:
+        delete_asset(root, key)
+        raise
+    return {'key': key, 'sha256': checked['sha256'], 'bytes': len(original), 'entrypoint': checked['entrypoint']}
+
+
+def encrypted_asset(root_path, key):
+    """Returns (ciphertext path, sidecar metadata) for an encrypted upload."""
+    if not KEY.fullmatch(key):
+        raise ValueError('Invalid content key')
+    root = private_root(root_path)
+    blob, sidecar = root / (key + '.enc'), root / (key + '.json')
+    if blob.is_symlink() or sidecar.is_symlink() or not blob.is_file() or not sidecar.is_file():
+        raise ValueError('This game has no encrypted package')
+    return blob, json.loads(sidecar.read_text())
 
 
 def delete_asset(root_path, key):
-    """Remove a just-created asset (read-only tree) after a failed DB commit."""
-    path = asset_path(root_path, key)
-    def writable(function, target, _info):
-        os.chmod(target, 0o700)
-        function(target)
-    for item in [path, *path.rglob('*')]:
-        os.chmod(item, 0o700)
-    shutil.rmtree(path, onerror=writable)
+    """Remove a just-created asset after a failed DB commit."""
+    if not KEY.fullmatch(key):
+        return
+    root = private_root(root_path)
+    for suffix in ('.enc', '.json'):
+        (root / (key + suffix)).unlink(missing_ok=True)
