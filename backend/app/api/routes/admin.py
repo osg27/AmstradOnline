@@ -152,6 +152,10 @@ def get_admin_stats(
             UserEntitlement.entitlement == "create_tournaments",
         ).all()
     }
+    from app.models.developer_game import DeveloperProfile
+    developer_ids = {
+        user_id for (user_id,) in db.query(DeveloperProfile.user_id).filter(DeveloperProfile.enabled.is_(True)).all()
+    }
     active_rooms = []
     if is_super_admin_user(admin_user):
         active_cutoff = now - timedelta(seconds=60)
@@ -202,6 +206,7 @@ def get_admin_stats(
                 "is_super_admin": is_super_admin_user(user),
                 "can_create_tournaments": "create_tournaments" in entitlements_for(user, db),
                 "tournament_granted": user.id in granted_tournament_ids,
+                "developer": user.id in developer_ids,
             }
             for user in recent_users
         ],

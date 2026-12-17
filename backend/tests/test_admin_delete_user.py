@@ -94,3 +94,19 @@ def test_deleting_a_player_keeps_other_players_tournament_data(db):
     assert db.query(TournamentEntry).count() == 1
     assert db.query(TournamentScore).count() == 0
     assert db.query(TournamentNotification).count() == 0
+
+
+def test_admin_stats_lists_developer_flag(db):
+    from app.api.routes.admin import get_admin_stats
+    from app.models.developer_game import DeveloperProfile
+
+    admin = add_user(db, "boss", "admin")
+    dev = add_user(db, "dev")
+    other = add_user(db, "plain")
+    db.add(DeveloperProfile(user_id=dev.id, enabled=True))
+    db.commit()
+
+    stats = get_admin_stats(db=db, admin_user=admin)
+    flags = {u["username"]: u["developer"] for u in stats["recent_users"]}
+    assert flags["dev"] is True
+    assert flags["plain"] is False

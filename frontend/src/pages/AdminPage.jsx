@@ -118,6 +118,28 @@ export default function AdminPage() {
     }
   }
 
+  async function toggleDeveloper(user) {
+    setError('');
+    setSavingRoleUserId(user.id);
+    try {
+      const enabled = !user.developer;
+      await apiFetch('/auth/developers/role', {
+        method: 'POST',
+        body: JSON.stringify({ user_id: user.id, enabled }),
+      });
+      setStats((current) => ({
+        ...current,
+        recent_users: current.recent_users.map((item) => (
+          item.id === user.id ? { ...item, developer: enabled } : item
+        )),
+      }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingRoleUserId(null);
+    }
+  }
+
   return (
     <AppShell className="osg-legacy-page">
     <div className="page admin-page">
@@ -209,6 +231,7 @@ export default function AdminPage() {
                       <th>Logins</th>
                       <th>Role</th>
                       <th>Tournaments</th>
+                      <th>Developer</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -247,6 +270,21 @@ export default function AdminPage() {
                               disabled={savingRoleUserId === user.id
                                 || (user.can_create_tournaments && !user.tournament_granted)}
                               onChange={() => toggleTournaments(user)}
+                            />
+                          </label>
+                        </td>
+                        <td>
+                          <label
+                            title={user.role === 'admin' || user.is_super_admin
+                              ? 'Included with their admin role'
+                              : 'Give this user the Developer role'}
+                          >
+                            <input
+                              type="checkbox"
+                              aria-label={`${user.username} is a developer`}
+                              checked={Boolean(user.developer) || user.role === 'admin' || user.is_super_admin}
+                              disabled={savingRoleUserId === user.id || user.role === 'admin' || user.is_super_admin}
+                              onChange={() => toggleDeveloper(user)}
                             />
                           </label>
                         </td>
