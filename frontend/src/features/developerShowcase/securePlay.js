@@ -2,6 +2,7 @@
 // unbreakable DRM). The game is only ever held decrypted in memory: no Blob URLs, no
 // Cache Storage, IndexedDB, localStorage or sessionStorage.
 import { API_BASE_URL, apiFetch } from '../../api/client';
+import { chooseAmigaRoomSystem } from './amigaRoomChoice';
 import { createBrowserKeys, decryptGrant, safeProtectedReturn, toBase64 } from './protectedCrypto';
 
 const base = '/auth/developers';
@@ -47,13 +48,15 @@ export function endProtectedSession(sessionId) {
 /** Remember what to launch. Metadata only: no game bytes ever touch storage. */
 export async function launchProtectedGame({ game, mode = 'preview', returnTo, navigate }) {
   if (!game.room_system) throw new Error('Playback is not enabled for this system yet');
+  // Use whichever Amiga Kickstart the player has saved on their profile (A500, else A1200).
+  const roomSystem = game.room_system === 'amiga' ? await chooseAmigaRoomSystem() : game.room_system;
   const room = await apiFetch('/rooms/create', {
     method: 'POST',
-    body: JSON.stringify({ system: game.room_system, hosting_mode: 'solo', party_max_players: 2, arcade_multiplayer: false }),
+    body: JSON.stringify({ system: roomSystem, hosting_mode: 'solo', party_max_players: 2, arcade_multiplayer: false }),
   });
   const id = `developer-${game.id}`;
   sessionStorage.setItem('oldstylegaming:pendingLocalGame', JSON.stringify({
-    id, source: 'developer-showcase', title: game.title, system: game.system, roomSystem: game.room_system,
+    id, source: 'developer-showcase', title: game.title, system: game.system, roomSystem,
     developerGameId: game.id, mode, purchaseUrl: game.purchase_url || '', returnTo: safeProtectedReturn(returnTo),
   }));
   navigate(`/room/${room.room_code}?localGame=${encodeURIComponent(id)}`);

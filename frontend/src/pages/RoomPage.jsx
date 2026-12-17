@@ -7183,7 +7183,7 @@ export default function RoomPage() {
     return new Promise((resolve, reject) => {
       const timer = window.setTimeout(() => {
         window.removeEventListener('message', onMessage);
-        reject(new Error('The game did not start, so your demo time was not used. Amiga demos need a Kickstart ROM set up first (Start here, then Add Kickstart).'));
+        reject(new Error('The game did not start, so your demo time was not used. Amiga demos use the Kickstart saved on your profile: add one under Start here, or save a Kickstart source URL, then try again.'));
       }, 60000);
       function onMessage(event) {
         if (event.origin !== window.location.origin || event.source !== emulatorFrameRef.current?.contentWindow) return;
