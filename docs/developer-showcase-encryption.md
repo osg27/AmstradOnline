@@ -79,3 +79,21 @@ in in-memory Emscripten storage (no IDBFS mount, no Cache Storage, no localStora
 `RoomPage` persists only Kickstart/BIOS files, never game data. RoomPage protected launches
 disable the load-game and swap-disk pickers and gameplay recording, and there is no save
 state or ROM export control in the Amiga UI.
+
+## Discover New Games, artwork, deletion and allowances
+
+* **Where games appear:** `/new-games` ("Discover New Games", linked in the main navigation as
+  "New Games"). Admin-only for now: the link is hidden for non-admins, the page refuses them, and
+  the API enforces it through `PROTECTED_ADMIN_ONLY` (default on). Old `/showcase` and
+  `/developers/showcase` URLs redirect there. Only approved, publication-requested games are listed.
+* **Artwork:** optional cover image at upload (PNG/JPEG/WebP/GIF, up to 2 MB). It is re-encoded
+  to JPEG (strips metadata and hidden payloads) and stored as `<key>.art` next to the encrypted
+  files. It is not secret, but unapproved art is only served to the owner and admins.
+* **Delete:** owners delete their own games, admins any game (`DELETE /auth/developers/games/{id}`).
+  The listing, sessions, `.enc`, `.json` and `.art` for that one game are removed. Nothing else in
+  the storage directory is touched.
+* **Reset a demo allowance (admin testing):** `POST /auth/developers/games/{id}/reset-allowance`
+  with an optional `{"username": "..."}`. It clears that one player's demo history for that one
+  game (default: the admin). Unlimited preview and the timed test still work.
+* **Test purchase page:** `https://oldstylegaming.co.uk/buy/test-game` is a placeholder page with no
+  forms or payment fields, for testing purchase links.

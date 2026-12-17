@@ -14,6 +14,9 @@ const NAV_ITEMS = [
   { to: '/messages', label: 'Friends', icon: 'bi-people-fill', badge: 'messages' },
 ];
 
+// Developer Showcase listings. Admin-only until the public rollout.
+const NEW_GAMES_ITEM = { to: '/new-games', label: 'New Games', icon: 'bi-stars' };
+
 function JoinRoomDialog({ onClose }) {
   const navigate = useNavigate();
   const [code, setCode] = useState('');
@@ -181,6 +184,10 @@ export default function AppShell({ children, className = '' }) {
   const [joinOpen, setJoinOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [openTournaments, setOpenTournaments] = useState(0);
+  // Server still enforces admin-only access; this only decides whether to show the link.
+  const navItems = readRoles().isAdmin
+    ? [...NAV_ITEMS.slice(0, 3), NEW_GAMES_ITEM, ...NAV_ITEMS.slice(3)]
+    : NAV_ITEMS;
 
   useEffect(() => {
     let cancelled = false;
@@ -242,7 +249,7 @@ export default function AppShell({ children, className = '' }) {
             <span>Old Style<br /><em>Gaming</em></span>
           </NavLink>
           <nav className="osg-nav" aria-label="Main">
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? 'active' : '')} aria-label={badgeLabel(item)}>
                 {item.label}
                 {badgeFor(item) ? <span className="osg-count">{badgeFor(item)}</span> : null}
@@ -263,7 +270,7 @@ export default function AppShell({ children, className = '' }) {
       <main className="osg-shell-main">{children}</main>
 
       <nav className="osg-tabbar" aria-label="Main">
-        {NAV_ITEMS.map((item) => (
+        {navItems.map((item) => (
           <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? 'active' : '')} aria-label={badgeLabel(item)}>
             <i className={`bi ${item.icon}`} aria-hidden="true" />
             {item.label}

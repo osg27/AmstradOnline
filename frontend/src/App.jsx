@@ -21,7 +21,8 @@ import ProfilePage from './pages/ProfilePage';
 import MameAchievementsPreviewPage from './pages/MameAchievementsPreviewPage';
 import TournamentNotifications from './components/TournamentNotifications';
 import DeveloperPortal from './features/developerShowcase/DeveloperPortal';
-import Showcase from './features/developerShowcase/Showcase';
+import DiscoverGames from './features/developerShowcase/DiscoverGames';
+import TestBuyPage from './features/developerShowcase/TestBuyPage';
 import DeveloperAccess from './features/developerShowcase/DeveloperAccess';
 
 function PrivateRoute({ children }) {
@@ -60,11 +61,11 @@ function PrivateRoute({ children }) {
 export default function App() {
   return (
     <Routes>
-      {import.meta.env.VITE_DEVELOPER_SHOWCASE_ENABLED === '1' && <>
-        <Route path="/showcase" element={<Showcase />} />
-      </>}
+      <Route path="/new-games" element={<PrivateRoute><DiscoverGames /></PrivateRoute>} />
+      <Route path="/buy/test-game" element={<TestBuyPage />} />
+      <Route path="/showcase" element={<Navigate to="/new-games" replace />} />
       <Route path="/developers" element={<PrivateRoute><DeveloperAccess><DeveloperPortal /></DeveloperAccess></PrivateRoute>} />
-      <Route path="/developers/showcase" element={<PrivateRoute><DeveloperAccess><Showcase /></DeveloperAccess></PrivateRoute>} />
+      <Route path="/developers/showcase" element={<Navigate to="/new-games" replace />} />
       <Route path="/experiments/mame-retroachievements" element={<PrivateRoute><MameAchievementsPreviewPage /></PrivateRoute>} />
       <Route path="/" element={localStorage.getItem('token') ? <Navigate to="/lobby" replace /> : <LandingPage />} />
       <Route path="/login" element={<LoginPage />} />

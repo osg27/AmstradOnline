@@ -20,7 +20,8 @@ from app.core.config import settings
 from app.models.developer_game import DeveloperGame, DeveloperProfile, DeveloperSession
 from app.protected import crypto
 from app.protected.registry import CORES
-from app.protected.storage import MAX_UPLOAD, delete_asset, encrypted_asset, safe_relative, store_upload
+from app.protected.storage import (MAX_UPLOAD, artwork_file, delete_asset, encrypted_asset, prepare_artwork,
+                                   safe_relative, store_upload, write_artwork)
 
 # Systems whose emulator/loader paths have been audited for protected play.
 # Developer system id -> RoomPage system. Enable others one at a time.
@@ -29,6 +30,8 @@ STARTUP_SECONDS = 150            # time allowed to download, decrypt and load be
 MAX_SESSION_SECONDS = 12 * 3600  # ceiling for unlimited/preview sessions
 MAX_CONTENT_FETCHES = 2          # one retry for a dropped connection
 MAX_ABANDONED_PER_HOUR = 5       # sessions that never reached "loaded"
+MAX_ARTWORK_READ = 3 * 1024 * 1024
+ALLOWANCE_USED = {'code': 'demo_allowance_used', 'message': 'Your demo time for this game has been used.'}
 
 
 def enabled():
@@ -103,11 +106,19 @@ def require_developer(user=Depends(get_current_user), db=Depends(get_db)):
     return user
 
 
-def serialize(game):
-    # Deliberately no asset key/hash, entrypoint or internal worker paths.
-    return {key: getattr(game, key) for key in (
-        'id', 'title', 'system', 'description', 'purchase_url', 'demo_seconds', 'published', 'approved')} | {
-        'room_system': PLAYABLE_ROOM_SYSTEMS.get(game.system)}
+def serialize(game, db=None):
+    # Deliberately no asset key/hash, entrypoint or internal paths.
+    result = {key: getattr(game, key) for key in (
+        'id', 'title', 'system', 'description', 'purchase_url', 'demo_seconds', 'published', 'approved')}
+    result['room_system'] = PLAYABLE_ROOM_SYSTEMS.get(game.system)
+    result['developer'] = None
+    result['artwork_url'] = None
+    if db is not None:
+        owner = db.get(User, game.owner_id)
+        result['developer'] = owner.username if owner else None
+        if artwork_file(asset_root(), game.asset_key):
+            result['artwork_url'] = f'/auth/developers/games/{game.id}/artwork'
+    return result
 
 
 def owned_game(game_id, user, db):
@@ -144,19 +155,30 @@ def systems():
 
 
 @router.get('/games')
-def public_games(db=Depends(get_db)):
-    return {'games': [serialize(g) for g in db.query(DeveloperGame).filter_by(published=True, approved=True).all()]}
+def public_games(user=Depends(optional_user), db=Depends(get_db)):
+    viewer = user  # None when anonymous
+    current = now()
+    games = []
+    for game in db.query(DeveloperGame).filter_by(published=True, approved=True).all():
+        item = serialize(game, db)
+        if viewer is not None:
+            remaining = remaining_for(game, viewer.id, db, current, False)
+            item['demo_remaining_seconds'] = remaining      # None = unlimited
+            item['demo_used'] = remaining is not None and remaining <= 0
+        games.append(item)
+    return {'games': games}
 
 
 @router.get('/portal')
 def portal(user=Depends(require_developer), db=Depends(get_db)):
-    return {'games': [serialize(g) for g in db.query(DeveloperGame).filter_by(owner_id=user.id).all()]}
+    return {'games': [serialize(g, db) for g in db.query(DeveloperGame).filter_by(owner_id=user.id).all()]}
 
 
 @router.post('/games')
 def upload_game(metadata: str = Form(..., max_length=10000), system: str = Form(...),
                 entrypoint: str = Form('', max_length=512), rights_confirmed: bool = Form(False),
-                file: UploadFile = File(...), user=Depends(require_developer), db=Depends(get_db)):
+                file: UploadFile = File(...), artwork: UploadFile | None = File(None),
+                user=Depends(require_developer), db=Depends(get_db)):
     if system not in CORES or not (rights_confirmed or is_admin_user(user)):
         raise HTTPException(422, 'Select a supported system and confirm upload rights')
     try:
@@ -171,6 +193,12 @@ def upload_game(metadata: str = Form(..., max_length=10000), system: str = Form(
     file.file.seek(0)
     if length > MAX_UPLOAD:
         raise HTTPException(413, 'Upload exceeds 128 MiB')
+    cover = None
+    if artwork is not None and artwork.filename:
+        try:
+            cover = prepare_artwork(artwork.file.read(MAX_ARTWORK_READ))
+        except ValueError as error:
+            raise HTTPException(422, str(error)[:200]) from None
     try:
         asset = store_upload(file.file, file.filename or 'game.zip', asset_root(), entrypoint, CORES[system][2],
                              nested_zip=system == 'arcade' and not entrypoint)
@@ -182,6 +210,12 @@ def upload_game(metadata: str = Form(..., max_length=10000), system: str = Form(
         raise HTTPException(422, str(error)[:200]) from None
     except OSError:
         raise HTTPException(503, 'Private game storage is unavailable') from None
+    if cover:
+        try:
+            write_artwork(asset_root(), asset['key'], cover)
+        except OSError:
+            delete_asset(asset_root(), asset['key'])
+            raise HTTPException(503, 'Private game storage is unavailable') from None
     game = DeveloperGame(id=uuid.uuid4().hex, owner_id=user.id, system=system,
                          asset_key=asset['key'], asset_hash=asset['sha256'], entrypoint=asset.get('entrypoint', entrypoint),
                          **body.model_dump())
@@ -192,7 +226,7 @@ def upload_game(metadata: str = Form(..., max_length=10000), system: str = Form(
         db.rollback()
         delete_asset(asset_root(), asset['key'])
         raise
-    return serialize(game)
+    return serialize(game, db)
 
 
 @router.put('/games/{game_id}')
@@ -202,14 +236,14 @@ def edit_game(game_id: str, body: GameMetadata, user=Depends(require_developer),
         setattr(game, key, value)
     game.approved = False  # Publication and commercial links require re-review.
     db.commit()
-    return serialize(game)
+    return serialize(game, db)
 
 
 @router.get('/admin/games')
 def review_games(user=Depends(get_current_user), db=Depends(get_db)):
     if not is_admin_user(user):
         raise HTTPException(403, 'Admin access required')
-    return {'games': [serialize(g) for g in db.query(DeveloperGame).all()]}
+    return {'games': [serialize(g, db) for g in db.query(DeveloperGame).all()]}
 
 
 @router.post('/games/{game_id}/approve')
@@ -219,7 +253,55 @@ def approve_game(game_id: str, user=Depends(get_current_user), db=Depends(get_db
     game = owned_game(game_id, user, db)
     game.approved = True
     db.commit()
-    return serialize(game)
+    return serialize(game, db)
+
+
+@router.get('/games/{game_id}/artwork')
+def game_artwork(game_id: str, user=Depends(optional_user), db=Depends(get_db)):
+    game = db.get(DeveloperGame, game_id)
+    visible = game and ((game.published and game.approved) or (user and (is_admin_user(user) or game.owner_id == user.id)))
+    path = artwork_file(asset_root(), game.asset_key) if visible else None
+    if not path:
+        raise HTTPException(404, 'Artwork not found')
+    return FileResponse(path, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=300'})
+
+
+@router.delete('/games/{game_id}')
+def delete_game(game_id: str, user=Depends(require_developer), db=Depends(get_db)):
+    """Owner or admin only. Removes the listing, its sessions, ciphertext, wrapped key and artwork."""
+    game = owned_game(game_id, user, db)
+    key, title = game.asset_key, game.title
+    db.query(DeveloperSession).filter(DeveloperSession.game_id == game.id).delete(synchronize_session=False)
+    db.delete(game)
+    db.commit()
+    try:
+        delete_asset(asset_root(), key)  # this game's own files only
+    except OSError:
+        pass  # the listing is gone; orphaned files are harmless ciphertext
+    return {'deleted': True, 'id': game_id, 'title': title}
+
+
+class AllowanceReset(BaseModel):
+    username: str | None = Field(default=None, max_length=64)
+
+
+@router.post('/games/{game_id}/reset-allowance')
+def reset_allowance(game_id: str, body: AllowanceReset, user=Depends(get_current_user), db=Depends(get_db)):
+    """Admin testing aid: clears ONE player's demo history for ONE game (default: the admin)."""
+    if not is_admin_user(user):
+        raise HTTPException(403, 'Admin access required')
+    game = db.get(DeveloperGame, game_id)
+    if not game:
+        raise HTTPException(404, 'Game not found')
+    target = user
+    if body.username:
+        target = db.query(User).filter(User.username == body.username.strip()).first()
+        if not target:
+            raise HTTPException(404, 'Player not found')
+    cleared = db.query(DeveloperSession).filter(
+        DeveloperSession.game_id == game.id, DeveloperSession.user_id == target.id).delete(synchronize_session=False)
+    db.commit()
+    return {'reset': True, 'username': target.username, 'game': game.title, 'sessions_cleared': cleared}
 
 
 # ---------------------------------------------------------------- protected play
@@ -314,7 +396,7 @@ def start_session(game_id: str, body: SessionRequest, user=Depends(get_current_u
     preview = (admin or owner) and body.mode == 'preview'
     remaining = remaining_for(game, user.id, db, current, preview)
     if remaining is not None and remaining <= 0:
-        raise HTTPException(403, 'The demo time for this game has been used')
+        raise HTTPException(403, ALLOWANCE_USED)
     abandoned = db.query(DeveloperSession).filter(
         DeveloperSession.user_id == user.id, DeveloperSession.started_at.is_(None),
         DeveloperSession.created_at > current - timedelta(hours=1)).count()
@@ -331,7 +413,7 @@ def start_session(game_id: str, body: SessionRequest, user=Depends(get_current_u
     return {'session_id': session_id, 'server_key': base64.b64encode(server_public).decode(),
             'wrapped_key': base64.b64encode(wrapped).decode(), 'file_name': meta.get('file_name', 'game.zip'),
             'size': meta.get('size'), 'startup_seconds': STARTUP_SECONDS, 'preview': preview,
-            'allowance_seconds': remaining, 'game': {**serialize(game), 'title': clean_title(game.title)}}
+            'allowance_seconds': remaining, 'game': {**serialize(game, db), 'title': clean_title(game.title)}}
 
 
 @router.get('/sessions/{session_id}/content')
@@ -364,7 +446,7 @@ def session_started(session_id: str, user=Depends(get_current_user), db=Depends(
         if remaining is not None and remaining <= 0:
             session.status, session.ended_at = 'ended', current
             db.commit()
-            raise HTTPException(403, 'The demo time for this game has been used')
+            raise HTTPException(403, ALLOWANCE_USED)
         session.status, session.started_at = 'active', current
         session.expires_at = current + timedelta(seconds=min(remaining or MAX_SESSION_SECONDS, MAX_SESSION_SECONDS))
         db.commit()

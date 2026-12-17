@@ -300,6 +300,136 @@ class ProtectedPlayTests(unittest.TestCase):
             self.assertNotIn(secret, body)
         self.assertIn('"room_system":"amiga"', body.replace(' ', ''))
 
+    # ---- discover page data, artwork, delete, reset
+    def png(self, size=(40, 30)):
+        from PIL import Image
+        buffer = io.BytesIO()
+        Image.new('RGB', size, (200, 30, 30)).save(buffer, 'PNG')
+        return buffer.getvalue()
+
+    def upload_with_art(self, art, name='Art.zip'):
+        self.user = self.owner
+        return self.client.post('/auth/developers/games', data={
+            'metadata': json.dumps({'title': 'Art game', 'demo_seconds': 30}), 'system': 'amiga', 'rights_confirmed': 'true'},
+            files={'file': (name, zip_bytes([('a.adf', b'1')]), 'application/zip'), 'artwork': ('cover.png', art, 'image/png')})
+
+    def test_listing_shows_developer_name_artwork_and_per_player_demo_status(self):
+        response = self.upload_with_art(self.png())
+        self.assertEqual(response.status_code, 200, response.text)
+        game = self.db.get(DeveloperGame, response.json()['id'])
+        game.published = game.approved = True; self.db.commit()
+        self.user = self.player
+        listing = {g['id']: g for g in self.client.get('/auth/developers/games').json()['games']}
+        item = listing[game.id]
+        self.assertEqual(item['developer'], 'Dev')
+        self.assertEqual(item['artwork_url'], f'/auth/developers/games/{game.id}/artwork')
+        self.assertEqual(item['demo_remaining_seconds'], 30)
+        self.assertFalse(item['demo_used'])
+        self.assertIsNone(listing[self.game.id]['artwork_url'])
+        art = self.client.get(item['artwork_url'])
+        self.assertEqual((art.status_code, art.headers['content-type']), (200, 'image/jpeg'))
+        self.assertEqual(art.content[:3], b'\xff\xd8\xff')
+        self.assertNotIn(game.asset_key, json.dumps(listing))
+
+    def test_artwork_is_validated_and_hidden_until_approved(self):
+        for bad in (b'not an image', b'<svg xmlns="http://www.w3.org/2000/svg"/>', b'\x89PNG\r\n\x1a\n' + b'0' * 20, self.png() + b'0' * (2 * 1024 * 1024)):
+            self.assertEqual(self.upload_with_art(bad).status_code, 422)
+        self.assertEqual(len([p for p in Path(self.assets.name).iterdir()]), 2)  # nothing stored by rejected uploads
+        response = self.upload_with_art(self.png(), 'Hidden.zip')
+        game = self.db.get(DeveloperGame, response.json()['id'])  # unapproved
+        url = f'/auth/developers/games/{game.id}/artwork'
+        self.user = self.other
+        self.assertEqual(self.client.get(url).status_code, 404)
+        for allowed in (self.owner, self.admin):
+            self.user = allowed
+            self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_exhausted_demo_returns_structured_error_and_listing_flag(self):
+        sid = self.start()[0].json()['session_id']
+        self.client.post(f'/auth/developers/sessions/{sid}/started')
+        row = self.db.get(DeveloperSession, sid)
+        row.started_at = datetime.now(timezone.utc) - timedelta(seconds=60)
+        row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=50)
+        self.db.commit()
+        refused = self.start()[0]
+        self.assertEqual(refused.status_code, 403)
+        self.assertEqual(refused.json()['detail']['code'], 'demo_allowance_used')
+        listing = {g['id']: g for g in self.client.get('/auth/developers/games').json()['games']}
+        self.assertTrue(listing[self.game.id]['demo_used'])
+        self.assertEqual(listing[self.game.id]['demo_remaining_seconds'], 0)
+
+    def test_reset_allowance_is_admin_only_and_scoped_to_one_player_and_game(self):
+        mine, theirs = self.game, self.upload('Second.zip', zip_bytes([('b.adf', b'2')]))
+        for user, game in ((self.player, mine), (self.other, mine), (self.other, theirs)):
+            sid = self.start(user=user, game=game)[0].json()['session_id']
+            self.client.post(f'/auth/developers/sessions/{sid}/started')
+            row = self.db.get(DeveloperSession, sid)
+            row.started_at = datetime.now(timezone.utc) - timedelta(seconds=60)
+            row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=50)
+            self.db.commit()
+        for forbidden in (self.player, self.owner):
+            self.user = forbidden
+            self.assertEqual(self.client.post(f'/auth/developers/games/{mine.id}/reset-allowance', json={}).status_code, 403)
+        self.user = self.admin
+        self.assertEqual(self.client.post(f'/auth/developers/games/{mine.id}/reset-allowance', json={'username': 'nobody'}).status_code, 404)
+        cleared = self.client.post(f'/auth/developers/games/{mine.id}/reset-allowance', json={'username': 'Player'}).json()
+        self.assertEqual((cleared['username'], cleared['sessions_cleared']), ('Player', 1))
+        self.assertEqual(self.start(user=self.player, game=mine)[0].status_code, 200)      # reset
+        self.assertEqual(self.start(user=self.other, game=mine)[0].status_code, 403)       # other player untouched
+        self.assertEqual(self.start(user=self.other, game=theirs)[0].status_code, 403)     # other game untouched
+        # Admin resets themself by default; unlimited preview and timed test both still work.
+        self.user = self.admin
+        self.assertEqual(self.client.post(f'/auth/developers/games/{mine.id}/reset-allowance', json={}).json()['username'], 'Admin')
+        self.assertTrue(self.start(user=self.admin, game=mine, mode='preview')[0].json()['preview'])
+        self.assertFalse(self.start(user=self.admin, game=mine, mode='demo')[0].json()['preview'])
+
+    def test_delete_permissions(self):
+        mine = self.upload('Mine.zip', zip_bytes([('m.adf', b'm')]))
+        theirs = self.upload('Theirs.zip', zip_bytes([('t.adf', b't')]), user=self.admin)
+        url = lambda g: f'/auth/developers/games/{g.id}'  # noqa: E731
+        self.user = self.player
+        self.assertEqual(self.client.delete(url(mine)).status_code, 403)          # not a developer
+        self.db.add(DeveloperProfile(user_id=4, enabled=True)); self.db.commit()
+        self.user = self.other
+        self.assertEqual(self.client.delete(url(mine)).status_code, 404)          # developer, not the owner
+        self.user = self.owner
+        self.assertEqual(self.client.delete(url(theirs)).status_code, 404)        # cannot delete another's
+        self.assertEqual(self.client.delete(url(mine)).status_code, 200)          # own game
+        self.user = self.admin
+        self.assertEqual(self.client.delete(url(self.game)).status_code, 200)     # admin: any game
+        self.assertEqual(self.client.delete(url(self.game)).status_code, 404)
+
+    def test_delete_removes_listing_sessions_and_only_that_games_files(self):
+        art = self.upload_with_art(self.png(), 'Gone.zip')
+        gone = self.db.get(DeveloperGame, art.json()['id']); gone.published = gone.approved = True; self.db.commit()
+        keep_key = self.game.asset_key
+        stray = Path(self.assets.name, 'shared-file.txt'); stray.write_text('not a game')
+        sid = self.start(game=gone)[0].json()['session_id']
+        self.client.post(f'/auth/developers/sessions/{sid}/started')
+        files = lambda key: [p.name for p in Path(self.assets.name).iterdir() if p.name.startswith(key)]  # noqa: E731
+        self.assertEqual(sorted(files(gone.asset_key)), sorted(gone.asset_key + s for s in ('.art', '.enc', '.json')))
+        self.user = self.owner
+        self.assertEqual(self.client.delete(f'/auth/developers/games/{gone.id}').status_code, 200)
+        self.assertEqual(files(gone.asset_key), [])
+        self.assertEqual(len(files(keep_key)), 2)                                  # another game's files untouched
+        self.assertTrue(stray.exists())                                            # unrelated shared file untouched
+        self.assertIsNone(self.db.get(DeveloperGame, gone.id))
+        self.assertIsNone(self.db.get(DeveloperSession, sid))                      # active session invalidated
+        self.user = self.player
+        self.assertNotIn(gone.id, [g['id'] for g in self.client.get('/auth/developers/games').json()['games']])
+        self.assertEqual(self.client.get(f'/auth/developers/sessions/{sid}/content').status_code, 404)
+        self.assertEqual(self.client.get(f'/auth/developers/games/{gone.id}/artwork').status_code, 404)
+        self.assertEqual(self.start(game=gone)[0].status_code, 404)
+
+    def test_delete_cleans_up_a_legacy_directory_asset_without_touching_neighbours(self):
+        legacy = DeveloperGame(id='c' * 32, owner_id=2, title='Old', system='amiga', asset_key='d' * 32, asset_hash='h', entrypoint='x')
+        self.db.add(legacy); self.db.commit()
+        folder = Path(self.assets.name, 'd' * 32); folder.mkdir(); (folder / 'disk.adf').write_bytes(b'x'); os.chmod(folder / 'disk.adf', 0o444); os.chmod(folder, 0o555)
+        neighbour = Path(self.assets.name, 'e' * 32); neighbour.mkdir()
+        self.user = self.owner
+        self.assertEqual(self.client.delete(f'/auth/developers/games/{legacy.id}').status_code, 200)
+        self.assertFalse(folder.exists()); self.assertTrue(neighbour.exists())
+
 
 class MigrationTests(unittest.TestCase):
     def test_existing_session_table_gains_columns_and_keeps_rows(self):

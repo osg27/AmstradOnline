@@ -222,10 +222,54 @@ def encrypted_asset(root_path, key):
     return blob, json.loads(sidecar.read_text())
 
 
+MAX_ARTWORK = 2 * 1024 * 1024
+
+
+def prepare_artwork(data):
+    """Validate and re-encode cover art (strips metadata and any hidden payload). Returns JPEG bytes."""
+    if len(data) > MAX_ARTWORK:
+        raise ValueError('Artwork must be under 2 MB')
+    from PIL import Image, UnidentifiedImageError
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            if image.format not in ('PNG', 'JPEG', 'WEBP', 'GIF'):
+                raise ValueError('Artwork must be a PNG, JPEG, WebP or GIF image')
+            if image.width * image.height > 40_000_000:
+                raise ValueError('Artwork dimensions are too large')
+            image.seek(0)
+            flat = image.convert('RGB')
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise ValueError('That file is not a valid image') from None
+    flat.thumbnail((800, 800))
+    out = io.BytesIO()
+    flat.save(out, 'JPEG', quality=85, optimize=True)
+    return out.getvalue()
+
+
+def write_artwork(root_path, key, jpeg):
+    root = private_root(root_path)
+    path = root / (key + '.art')
+    with path.open('wb') as handle:
+        handle.write(jpeg)
+    os.chmod(path, 0o600)
+
+
+def artwork_file(root_path, key):
+    """Path to a game's cover art, or None."""
+    if not KEY.fullmatch(key or ''):
+        return None
+    path = private_root(root_path) / (key + '.art')
+    return path if path.is_file() and not path.is_symlink() else None
+
+
 def delete_asset(root_path, key):
-    """Remove a just-created asset after a failed DB commit."""
-    if not KEY.fullmatch(key):
+    """Remove one game's own files (ciphertext, wrapped key, artwork, and a legacy
+    extracted directory with exactly this key). Never touches anything else."""
+    if not KEY.fullmatch(key or ''):
         return
     root = private_root(root_path)
-    for suffix in ('.enc', '.json'):
+    for suffix in ('.enc', '.json', '.art'):
         (root / (key + suffix)).unlink(missing_ok=True)
+    legacy = root / key
+    if legacy.is_dir() and not legacy.is_symlink() and legacy.resolve().parent == root:
+        _remove_tree(legacy)

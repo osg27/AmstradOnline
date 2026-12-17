@@ -32,8 +32,8 @@ export async function decryptGrant(grant, ciphertext, privateKey) {
 }
 
 
-export const PROTECTED_RETURN_PATHS = ['/developers/showcase', '/showcase', '/developers'];
+export const PROTECTED_RETURN_PATHS = ['/new-games', '/developers'];
 export function safeProtectedReturn(path) {
-  return PROTECTED_RETURN_PATHS.includes(path) ? path : '/developers/showcase';
+  return PROTECTED_RETURN_PATHS.includes(path) ? path : '/new-games';
 }
 

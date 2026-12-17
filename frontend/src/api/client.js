@@ -123,7 +123,10 @@ export async function apiFetch(path, options = {}, hasRetried = false) {
       }
     }
 
-    throw new Error(formatApiErrorDetail(data?.detail));
+    const failure = new Error(formatApiErrorDetail(data?.detail));
+    failure.status = response.status;
+    failure.code = data?.detail?.code;
+    throw failure;
   }
 
   return data;

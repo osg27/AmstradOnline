@@ -51,8 +51,10 @@ describe('encrypted showcase delivery (browser side)', () => {
     await expect(decryptGrant(grant, tampered, mine.privateKey)).rejects.toThrow();
   });
 
-  it('only returns to known showcase pages', () => {
-    expect(safeProtectedReturn('/showcase')).toBe('/showcase');
-    expect(safeProtectedReturn('https://evil.example')).toBe('/developers/showcase');
+  it('only returns to Discover New Games or the Developer Portal', () => {
+    expect(safeProtectedReturn('/new-games')).toBe('/new-games');
+    expect(safeProtectedReturn('/developers')).toBe('/developers');
+    expect(safeProtectedReturn('/library')).toBe('/new-games');
+    expect(safeProtectedReturn('https://evil.example')).toBe('/new-games');
   });
 });

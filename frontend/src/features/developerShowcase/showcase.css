@@ -9,3 +9,11 @@
 .developer-shell [role=alert]{padding:12px 14px;border-left:3px solid #ff7768;background:#291918}
 .developer-shell fieldset{border:0;padding:0;margin:0;min-width:0}.developer-shell details{margin:20px 0}.developer-shell summary{cursor:pointer}
 .osg-dialog .button-like{display:inline-block;text-align:center;text-decoration:none}
+.dev-card-art{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--panel);display:block;margin-bottom:12px}
+.dev-art-empty{background:var(--panel);border:1px dashed var(--line)}
+.dev-meta{color:var(--muted);font-size:14px;margin:2px 0 8px}
+.dev-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.dev-notice{padding:12px 14px;border-left:3px solid var(--gold);background:var(--surface-strong);margin:14px 0}
+.dev-notice h2{margin:0 0 4px;font-size:1.1rem}
+.dev-confirm{padding:12px 14px;border:1px solid #ff7768;border-radius:8px;background:#291918;margin-top:10px}
+.developer-shell [role=status]{padding:12px 14px;border-left:3px solid var(--green-bright);background:var(--surface-strong)}

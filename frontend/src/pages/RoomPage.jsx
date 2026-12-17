@@ -7244,6 +7244,14 @@ export default function RoomPage() {
         endProtectedSession(session.id);
       }
       setProtectedDemo(null);
+      if (err.code === 'demo_allowance_used') {
+        // Friendly outcome, not an error: back to Discover New Games with the purchase link.
+        navigate(safeProtectedReturn(pending.returnTo), {
+          replace: true,
+          state: { demoEnded: { title: pending.title, purchaseUrl: pending.purchaseUrl, allowanceUsed: true } },
+        });
+        return;
+      }
       if (err.message !== 'cancelled') {
         setError(err.message);
         setStatus('Demo could not start');
