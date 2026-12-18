@@ -308,6 +308,11 @@ def ensure_runtime_columns(engine):
                     definition,
                 )
 
+        if "developer_games" in table_names:
+            game_columns = {column["name"] for column in inspector.get_columns("developer_games")}
+            if "ai_use" not in game_columns:
+                connection.execute(text("ALTER TABLE developer_games ADD COLUMN ai_use VARCHAR(20)"))
+
         if "developer_sessions" in table_names:
             session_columns = {column["name"] for column in inspector.get_columns("developer_sessions")}
             for column in ("started_at", "expires_at", "ended_at"):

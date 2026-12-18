@@ -88,7 +88,7 @@ class ProtectedPlayTests(unittest.TestCase):
     def upload(self, name, data, system='amiga', demo_seconds=10, approve=True, user=None):
         self.user = user or self.owner
         response = self.client.post('/auth/developers/games', data={
-            'metadata': json.dumps({'title': 'Test', 'demo_seconds': demo_seconds}), 'system': system, 'rights_confirmed': 'true'},
+            'metadata': json.dumps({'title': 'Test', 'demo_seconds': demo_seconds, 'ai_use': 'none'}), 'system': system, 'rights_confirmed': 'true'},
             files={'file': (name, data, 'application/zip')})
         self.assertEqual(response.status_code, 200, response.text)
         game = self.db.get(DeveloperGame, response.json()['id'])
@@ -119,7 +119,7 @@ class ProtectedPlayTests(unittest.TestCase):
             with self.subTest(bad=bad[:8]), patch.dict(os.environ, {'DEVELOPER_MASTER_KEY': bad}):
                 self.user = self.owner
                 response = self.client.post('/auth/developers/games', data={
-                    'metadata': json.dumps({'title': 'X'}), 'system': 'amiga', 'rights_confirmed': 'true'},
+                    'metadata': json.dumps({'title': 'X', 'ai_use': 'none'}), 'system': 'amiga', 'rights_confirmed': 'true'},
                     files={'file': ('x.zip', zip_bytes([('a.adf', b'1')]), 'application/zip')})
                 self.assertEqual(response.status_code, 503)
                 self.assertEqual(self.client.post(f'/auth/developers/games/{self.game.id}/sessions',
@@ -326,7 +326,7 @@ class ProtectedPlayTests(unittest.TestCase):
     def upload_with_art(self, art, name='Art.zip'):
         self.user = self.owner
         return self.client.post('/auth/developers/games', data={
-            'metadata': json.dumps({'title': 'Art game', 'demo_seconds': 30}), 'system': 'amiga', 'rights_confirmed': 'true'},
+            'metadata': json.dumps({'title': 'Art game', 'demo_seconds': 30, 'ai_use': 'none'}), 'system': 'amiga', 'rights_confirmed': 'true'},
             files={'file': (name, zip_bytes([('a.adf', b'1')]), 'application/zip'), 'artwork': ('cover.png', art, 'image/png')})
 
     def test_listing_shows_developer_name_artwork_and_per_player_demo_status(self):

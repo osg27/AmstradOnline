@@ -151,7 +151,7 @@ class APITests(unittest.TestCase):
         import json
         self.user = self.admin
         response = self.client.post('/auth/developers/games', data={
-            'metadata': json.dumps({'title': 'Test'}), 'system': 'nes', 'rights_confirmed': 'true',
+            'metadata': json.dumps({'title': 'Test', 'ai_use': 'none'}), 'system': 'nes', 'rights_confirmed': 'true',
         }, files={'file': ('test.zip', archive([('auto/game.nes', b'test')]).read(), 'application/zip')})
         self.assertEqual(response.status_code, 200, response.text)
         game = self.db.get(DeveloperGame, response.json()['id'])
@@ -198,7 +198,7 @@ class APITests(unittest.TestCase):
 
     def test_owner_can_upload_zip_but_never_emulator_core(self):
         import json
-        data = {'metadata': json.dumps({'title': 'My test', 'demo_seconds': 10}), 'entrypoint': 'game.nes', 'system': 'nes', 'rights_confirmed': 'true'}
+        data = {'metadata': json.dumps({'title': 'My test', 'demo_seconds': 10, 'ai_use': 'none'}), 'entrypoint': 'game.nes', 'system': 'nes', 'rights_confirmed': 'true'}
         response = self.client.post('/auth/developers/games', data=data, files={'file': ('test.zip', archive([('game.nes', b'test')]).read(), 'application/zip')})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertNotIn('asset_key', response.text)
@@ -209,7 +209,7 @@ class APITests(unittest.TestCase):
     def test_bare_file_upload_is_wrapped_and_unsupported_sessions_are_gone(self):
         import json
         self.user = self.admin
-        response = self.client.post('/auth/developers/games', data={'metadata': json.dumps({'title': 'Bare'}), 'system': 'nes', 'rights_confirmed': 'true'},
+        response = self.client.post('/auth/developers/games', data={'metadata': json.dumps({'title': 'Bare', 'ai_use': 'none'}), 'system': 'nes', 'rights_confirmed': 'true'},
                                     files={'file': ('bare.nes', b'rom', 'application/octet-stream')})
         self.assertEqual(response.status_code, 200, response.text)
         game = self.db.get(DeveloperGame, response.json()['id'])
@@ -217,10 +217,26 @@ class APITests(unittest.TestCase):
         for method, path in (('post', 'sessions'), ('get', 'cores'), ('get', 'admin/health'), ('get', 'admin/sessions')):
             self.assertEqual(getattr(self.client, method)('/auth/developers/' + path).status_code in (404, 405), True)
 
+    def test_ai_use_must_be_declared_and_is_kept_on_edit(self):
+        import json
+        self.user = self.admin
+        def post(meta):
+            return self.client.post('/auth/developers/games', data={'metadata': json.dumps(meta), 'system': 'nes', 'rights_confirmed': 'true'},
+                                    files={'file': ('a.nes', b'rom', 'application/octet-stream')})
+        self.assertEqual(post({'title': 'No answer'}).status_code, 422)
+        self.assertEqual(post({'title': 'Bad', 'ai_use': 'lots'}).status_code, 422)
+        made = post({'title': 'Honest', 'ai_use': 'assisted'})
+        self.assertEqual(made.status_code, 200, made.text)
+        self.assertEqual(made.json()['ai_use'], 'assisted')
+        kept = self.client.put(f"/auth/developers/games/{made.json()['id']}", json={'title': 'Honest'})
+        self.assertEqual(kept.json()['ai_use'], 'assisted')
+        changed = self.client.put(f"/auth/developers/games/{made.json()['id']}", json={'title': 'Honest', 'ai_use': 'created'})
+        self.assertEqual(changed.json()['ai_use'], 'created')
+
     def test_systems_list_and_invalid_package_is_rejected_cleanly(self):
         import json
         self.assertEqual(len(self.client.get('/auth/developers/systems').json()['systems']), 16)
-        response = self.client.post('/auth/developers/games', data={'metadata': json.dumps({'title': 'Bad'}), 'system': 'nes', 'rights_confirmed': 'true'},
+        response = self.client.post('/auth/developers/games', data={'metadata': json.dumps({'title': 'Bad', 'ai_use': 'none'}), 'system': 'nes', 'rights_confirmed': 'true'},
                                     files={'file': ('bad.zip', b'not a zip at all', 'application/zip')})
         self.assertEqual(response.status_code, 422)
         self.assertEqual(list(Path(self.assets.name).iterdir()), [])

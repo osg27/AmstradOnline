@@ -17,6 +17,7 @@ class DeveloperGame(Base):
     description = Column(Text, nullable=False, default='')
     purchase_url = Column(String(2048), nullable=False, default='')
     demo_seconds = Column(Integer, nullable=True)  # NULL means unlimited.
+    ai_use = Column(String(20), nullable=True)  # none / assisted / assets / created; NULL = not declared (older uploads).
     asset_key = Column(String(32), nullable=False)
     asset_hash = Column(String(64), nullable=False)
     entrypoint = Column(String(512), nullable=False)

@@ -5,6 +5,7 @@ import AppShell from '../../components/AppShell';
 import AuthImage from './AuthImage';
 import { launchProtectedGame } from './securePlay';
 import './showcase.css';
+import { aiUseLabel } from './aiUse';
 
 const SYSTEM_NAMES = { cpc: 'Amstrad CPC', spectrum: 'ZX Spectrum', c64: 'Commodore 64', msx: 'MSX / MSX2', atari8: 'Atari 8-bit', atarist: 'Atari ST', amiga: 'Amiga', x68000: 'Sharp X68000', mastersystem: 'Master System', megadrive: 'Mega Drive', nes: 'NES', snes: 'SNES', pcengine: 'PC Engine', playstation: 'PlayStation', saturn: 'Saturn', arcade: 'Arcade' };
 
@@ -98,6 +99,7 @@ export default function DiscoverGames() {
       {game.artwork_url ? <AuthImage className="dev-card-art" src={game.artwork_url} alt={`${game.title} artwork`} /> : <div className="dev-card-art dev-art-empty" aria-hidden="true" />}
       <h3>{game.title}</h3>
       <p className="dev-meta">{SYSTEM_NAMES[game.system] || game.system}{game.developer ? ` · by ${game.developer}` : ''}</p>
+      {game.ai_use ? <p className="dev-meta dev-ai">{aiUseLabel(game.ai_use)}</p> : null}
       <p className="dev-meta">{game.demo_used ? 'Demo completed' : demoLength(game.demo_seconds)}</p>
       <div className="dev-actions discover-actions">
         <button disabled={busy || !game.room_system || game.demo_used} onClick={() => play(game)}>{game.demo_used ? 'Demo used' : 'Play Demo'}</button>

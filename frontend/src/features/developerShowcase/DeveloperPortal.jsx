@@ -5,6 +5,7 @@ import AppShell from '../../components/AppShell';
 import AuthImage from './AuthImage';
 import { launchProtectedGame } from './securePlay';
 import './showcase.css';
+import { AI_USE_OPTIONS, aiUseLabel } from './aiUse';
 
 const SYSTEM_NAMES = { cpc: 'Amstrad CPC', spectrum: 'ZX Spectrum', c64: 'Commodore 64', msx: 'MSX / MSX2', atari8: 'Atari 8-bit', atarist: 'Atari ST', amiga: 'Amiga / AGA / CD32', x68000: 'Sharp X68000', mastersystem: 'Master System', megadrive: 'Mega Drive', nes: 'NES', snes: 'SNES', pcengine: 'PC Engine', playstation: 'PlayStation', saturn: 'Saturn', arcade: 'Arcade' };
 const base = '/auth/developers';
@@ -65,7 +66,7 @@ export default function DeveloperPortal() {
       const data = new FormData(form);
       if (!data.get('artwork')?.name) data.delete('artwork');
       data.set('metadata', JSON.stringify({ title: data.get('title'), description: data.get('description'),
-        purchase_url: data.get('purchase_url'), demo_seconds: Number(data.get('demo_seconds')) || null, published: false }));
+        purchase_url: data.get('purchase_url'), demo_seconds: Number(data.get('demo_seconds')) || null, published: false, ai_use: data.get('ai_use') }));
       await apiFetch(base + '/games', { method: 'POST', body: data });
       form.reset();
     }, `"${name}" was uploaded and encrypted. It stays private until an admin reviews and approves it; use its card below to preview it.`, 'Upload failed');
@@ -73,7 +74,7 @@ export default function DeveloperPortal() {
   const title = (game) => cleanTitle(game.title);
   const card = (game) => <article key={game.id}>
     {game.artwork_url && <AuthImage className="dev-card-art" src={game.artwork_url} alt={`${title(game)} artwork`} />}
-    <h3>{title(game)}</h3><p>{SYSTEM_NAMES[game.system] || game.system}{game.developer ? ` · by ${game.developer}` : ''} · {game.approved ? 'Approved' : 'Awaiting review'} · {game.published ? 'Publication requested' : 'Private'}</p>
+    <h3>{title(game)}</h3><p>{SYSTEM_NAMES[game.system] || game.system}{game.developer ? ` · by ${game.developer}` : ''} · {game.approved ? 'Approved' : 'Awaiting review'} · {game.published ? 'Publication requested' : 'Private'} · {aiUseLabel(game.ai_use)}</p>
     <p className="dev-plays" title="Real demo plays by other people. Your own previews and tests are not counted."><i className="bi bi-controller" aria-hidden="true" /> {game.play_count ?? 0} {game.play_count === 1 ? 'play' : 'plays'} · {game.player_count ?? 0} {game.player_count === 1 ? 'player' : 'players'}</p>
     <div className="dev-actions">
       <button disabled={busy || !game.room_system} onClick={() => play(game, 'preview')}>{game.room_system ? 'Private preview' : 'Playback coming soon for this system'}</button>
@@ -82,10 +83,11 @@ export default function DeveloperPortal() {
     <form onSubmit={event => { event.preventDefault(); const values = new FormData(event.currentTarget);
       action(() => apiFetch(base + '/games/' + game.id, { method: 'PUT', body: JSON.stringify({ title: game.title,
         description: game.description, purchase_url: values.get('purchase_url'), demo_seconds: values.get('unlimited') ? null : Number(values.get('demo_seconds')),
-        published: Boolean(values.get('published')) }) }), `Settings saved for "${title(game)}". It needs admin approval again before it is listed.`, 'Could not save settings'); }}>
+        published: Boolean(values.get('published')), ai_use: values.get('ai_use') || null }) }), `Settings saved for "${title(game)}". It needs admin approval again before it is listed.`, 'Could not save settings'); }}>
       <label>Demo duration (seconds)<input name="demo_seconds" type="number" min="10" max="86400" defaultValue={game.demo_seconds || 300} /></label>
       <label><input name="unlimited" type="checkbox" defaultChecked={game.demo_seconds == null} /> Unlimited play</label>
       <label>Purchase URL<input name="purchase_url" type="url" pattern="https://.*" defaultValue={game.purchase_url} /></label>
+      <label>AI use<select name="ai_use" defaultValue={game.ai_use || ''}><option value="" disabled>Not declared yet</option>{AI_USE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label><input name="published" type="checkbox" defaultChecked={game.published} /> Request public listing</label>
       <button disabled={busy}>Save settings for review</button>
     </form>
@@ -109,6 +111,7 @@ export default function DeveloperPortal() {
 
       <label>Demo length<select name="demo_seconds" defaultValue="300"><option value="60">1 minute</option><option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="0">Unlimited</option></select></label>
 
+      <label>Was AI involved in making this game?<select name="ai_use" required defaultValue=""><option value="" disabled>Choose one…</option>{AI_USE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><small>Be honest. This is shown to reviewers and to players.</small></label>
       <label>Purchase URL<input name="purchase_url" type="url" pattern="https://.*" placeholder="https://oldstylegaming.co.uk/buy/test-game" /></label>
       {!me.admin && <label><input name="rights_confirmed" type="checkbox" value="true" required /> I am authorised to upload this game.</label>}
       <button disabled={busy}>{busy ? "Uploading..." : "Upload game"}</button>

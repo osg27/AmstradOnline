@@ -6,6 +6,7 @@ import AuthImage from './AuthImage';
 import { launchProtectedGame } from './securePlay';
 import { cleanTitle } from './DeveloperPortal';
 import './showcase.css';
+import { AI_USE_OPTIONS, aiUseLabel } from './aiUse';
 
 const base = '/auth/developers';
 
@@ -54,7 +55,7 @@ export default function GameReviews() {
   const card = (game) => <article key={game.id}>
     {game.artwork_url && <AuthImage className="dev-card-art" src={game.artwork_url} alt={`${title(game)} artwork`} />}
     <h3>{title(game)}</h3>
-    <p>{game.developer ? `by ${game.developer} · ` : ''}{game.system} · {game.approved ? 'Approved' : 'Awaiting review'} · {game.published ? 'Listing requested' : 'Not listed'}</p>
+    <p>{game.developer ? `by ${game.developer} · ` : ''}{game.system} · {game.approved ? 'Approved' : 'Awaiting review'} · {game.published ? 'Listing requested' : 'Not listed'} · <span className={game.ai_use ? 'dev-ai' : 'dev-ai is-unknown'}>{aiUseLabel(game.ai_use)}</span></p>
     <p className="dev-plays" title="Real demo plays by other people. Your own previews and tests are not counted."><i className="bi bi-controller" aria-hidden="true" /> {game.play_count ?? 0} {game.play_count === 1 ? 'play' : 'plays'} · {game.player_count ?? 0} {game.player_count === 1 ? 'player' : 'players'}</p>
     <div className="dev-actions">
       <button disabled={busy || !game.room_system} onClick={() => play(game, 'preview')}>{game.room_system ? 'Play (admin preview)' : 'Playback coming soon for this system'}</button>

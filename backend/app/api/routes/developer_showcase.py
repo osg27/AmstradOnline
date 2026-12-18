@@ -5,6 +5,7 @@ import binascii
 import os
 import re
 import uuid
+from typing import Literal
 import zipfile
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
@@ -82,6 +83,8 @@ class GameMetadata(BaseModel):
     purchase_url: str = Field(default='', max_length=2048)
     demo_seconds: int | None = Field(default=300, ge=10, le=86400)
     published: bool = False
+    # Declared by the developer: none / assisted (AI helped write code) / assets (AI art, music or text) / created (mostly made by AI).
+    ai_use: Literal['none', 'assisted', 'assets', 'created'] | None = None
 
     @field_validator('purchase_url')
     @classmethod
@@ -119,7 +122,7 @@ def require_developer(user=Depends(get_current_user), db=Depends(get_db)):
 def serialize(game, db=None):
     # Deliberately no asset key/hash, entrypoint or internal paths.
     result = {key: getattr(game, key) for key in (
-        'id', 'title', 'system', 'description', 'purchase_url', 'demo_seconds', 'published', 'approved')}
+        'id', 'title', 'system', 'description', 'purchase_url', 'demo_seconds', 'published', 'approved', 'ai_use')}
     result['room_system'] = PLAYABLE_ROOM_SYSTEMS.get(game.system)
     result['developer'] = None
     result['artwork_url'] = None
@@ -212,6 +215,8 @@ def upload_game(metadata: str = Form(..., max_length=10000), system: str = Form(
     try:
         body = GameMetadata.model_validate_json(metadata)
         body.title = clean_title(body.title)[:120]
+        if body.ai_use is None:
+            raise ValueError('AI use must be declared')
         if entrypoint:
             safe_relative(entrypoint)
     except ValueError:
@@ -261,6 +266,8 @@ def upload_game(metadata: str = Form(..., max_length=10000), system: str = Form(
 def edit_game(game_id: str, body: GameMetadata, user=Depends(require_developer), db=Depends(get_db)):
     game = owned_game(game_id, user, db)
     for key, value in body.model_dump().items():
+        if key == 'ai_use' and value is None:
+            continue  # an edit that does not mention it keeps the existing declaration
         setattr(game, key, value)
     game.approved = False  # Publication and commercial links require re-review.
     db.commit()
