@@ -23,7 +23,7 @@ describe('Discover New Games', () => {
     expect(page).toContain('<h1>Discover New Games</h1>');
     expect(page).toMatch(/isAdmin = localStorage\.getItem\('isAdmin'\)/);
     expect(page).toContain('This page is not available yet.');
-    for (const field of ['game.artwork_url', 'game.developer', 'SYSTEM_NAMES[game.system]', 'game.description', 'demoLength(game.demo_seconds)', 'Play Demo', 'game.purchase_url']) {
+    for (const field of ['game.artwork_url', 'game.developer', 'SYSTEM_NAMES[game.system]', 'demoLength(game.demo_seconds)', 'Play Demo', 'game.purchase_url']) {
       expect(page).toContain(field);
     }
   });

@@ -94,14 +94,12 @@ export default function DiscoverGames() {
     {message && <p role="status">{message}</p>}
     {error && <p role="alert">{error}</p>}
     {games === null && !error && <p>Loading games…</p>}
-    <div className="developer-grid">{(games || []).map((game) => <article key={game.id}>
+    <div className="discover-grid">{(games || []).map((game) => <article key={game.id} className="discover-card">
       {game.artwork_url ? <AuthImage className="dev-card-art" src={game.artwork_url} alt={`${game.title} artwork`} /> : <div className="dev-card-art dev-art-empty" aria-hidden="true" />}
-      <h2>{game.title}</h2>
+      <h3>{game.title}</h3>
       <p className="dev-meta">{SYSTEM_NAMES[game.system] || game.system}{game.developer ? ` · by ${game.developer}` : ''}</p>
-      {game.description && <p>{game.description}</p>}
-      <p className="dev-meta">{demoLength(game.demo_seconds)}</p>
-      {game.demo_used && <p><strong>Demo completed</strong> · you have used your demo time for this game.</p>}
-      <div className="dev-actions">
+      <p className="dev-meta">{game.demo_used ? 'Demo completed' : demoLength(game.demo_seconds)}</p>
+      <div className="dev-actions discover-actions">
         <button disabled={busy || !game.room_system || game.demo_used} onClick={() => play(game)}>{game.demo_used ? 'Demo used' : 'Play Demo'}</button>
         <PurchaseLink url={game.purchase_url} />
         {isAdmin && <button className="secondary" disabled={busy} onClick={() => reset(game)}>Reset my demo time</button>}

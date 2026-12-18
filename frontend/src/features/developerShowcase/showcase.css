@@ -9,7 +9,7 @@
 .developer-shell [role=alert]{padding:12px 14px;border-left:3px solid #ff7768;background:#291918}
 .developer-shell fieldset{border:0;padding:0;margin:0;min-width:0}.developer-shell details{margin:20px 0}.developer-shell summary{cursor:pointer}
 .osg-dialog .button-like{display:inline-block;text-align:center;text-decoration:none}
-.dev-card-art{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--panel);display:block;margin-bottom:12px}
+.dev-card-art{width:100%;max-width:180px;aspect-ratio:3/4;object-fit:cover;border-radius:8px;background:var(--panel);display:block;margin-bottom:4px}
 .dev-art-empty{background:var(--panel);border:1px dashed var(--line)}
 .dev-meta{color:var(--muted);font-size:14px;margin:2px 0 8px}
 .dev-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
@@ -41,3 +41,11 @@
 .developer-shell input[type=checkbox]{width:18px;height:18px;flex:none;margin:0}
 .developer-shell article form .dev-actions{border:0;padding:0;width:auto}
 .developer-shell article > .dev-actions:last-child{border-top:1px solid var(--line);padding-top:12px;width:100%}
+/* Discover New Games: compact box-art cards with the demo button underneath */
+.discover-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,200px));gap:20px;margin:20px 0;justify-content:start}
+.developer-shell .discover-card{padding:12px;align-items:stretch;text-align:center;gap:6px}
+.discover-card .dev-card-art{max-width:none;margin:0 0 4px;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.discover-card h3{font-size:1rem;line-height:1.25}
+.discover-card .dev-meta{font-size:13px;margin:0}
+.discover-card .discover-actions{justify-content:center;flex-direction:column;align-items:stretch;margin-top:6px}
+.discover-card .discover-actions button,.discover-card .discover-actions a{width:100%;box-sizing:border-box;text-align:center}
