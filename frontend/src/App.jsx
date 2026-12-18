@@ -25,6 +25,7 @@ import GameReviews from './features/developerShowcase/GameReviews';
 import DiscoverGames from './features/developerShowcase/DiscoverGames';
 import TestBuyPage from './features/developerShowcase/TestBuyPage';
 import DeveloperAccess from './features/developerShowcase/DeveloperAccess';
+import HelpPage from './features/help/HelpPage';
 
 function PrivateRoute({ children }) {
   const token = localStorage.getItem('token');
@@ -62,6 +63,7 @@ function PrivateRoute({ children }) {
 export default function App() {
   return (
     <Routes>
+      <Route path="/help" element={<PrivateRoute><HelpPage /></PrivateRoute>} />
       <Route path="/new-games" element={<PrivateRoute><DiscoverGames /></PrivateRoute>} />
       <Route path="/buy/test-game" element={<TestBuyPage />} />
       <Route path="/showcase" element={<Navigate to="/new-games" replace />} />

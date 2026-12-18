@@ -109,3 +109,19 @@
   .cmp-past-game { display: none; }
   .cmp-detail { padding: 16px; }
 }
+
+/* Polish: same top spacing as the other pages, gentle hover on cards and rows. */
+.osg-legacy-page .cmp-page { padding-top: 26px; }
+.cmp-card { transition: transform .18s ease, border-color .18s ease; }
+.cmp-card:hover { transform: translateY(-3px); border-color: var(--osg-hair-2); }
+.cmp-card.is-live:hover { border-color: rgba(234, 58, 48, .6); }
+.cmp-past a { transition: background .15s ease, border-color .15s ease, transform .15s ease; }
+.cmp-past a:hover { transform: translateX(3px); }
+@media (max-width: 720px) {
+  .cmp-head { grid-template-columns: minmax(0, 1fr); }
+  .cmp-head-actions { justify-content: flex-start; }
+  .cmp-join { flex: 1 1 220px; }
+  .cmp-join input { width: 100%; }
+  .cmp-past a { grid-template-columns: minmax(0, 1fr) auto; }
+  .cmp-past-game { display: none; }
+}

@@ -391,3 +391,26 @@
 
 .osg-library-page .local-library-titlebar > :first-child { flex: 1 1 260px; }
 .osg-library-page .local-library-titlebar { border-color: var(--osg-hair-2); background: var(--osg-deck-2); }
+
+/* Help button in the top bar */
+.osg-help-btn {
+  width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%;
+  color: var(--osg-ink-2); background: var(--osg-deck-2); border: 1px solid var(--osg-hair-2);
+  text-decoration: none; font-size: 18px; transition: color .15s ease, border-color .15s ease, transform .15s ease;
+}
+.osg-help-btn:hover, .osg-help-btn.active { color: var(--osg-coin); border-color: var(--osg-coin); transform: translateY(-1px); }
+
+/* Pages ease in instead of snapping, and cards respond to the pointer. */
+.osg-shell-main { animation: osg-page-in .28s ease both; }
+@keyframes osg-page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.osg-legacy-page .card,
+.osg-legacy-page .tournament-card { transition: border-color .18s ease, transform .18s ease; }
+.osg-legacy-page .tournament-list a { transition: background .15s ease, border-color .15s ease, transform .15s ease; }
+.osg-legacy-page .tournament-list a:hover { transform: translateX(3px); }
+.osg-nav a { transition: color .15s ease, background .15s ease; }
+.osg-dialog { animation: osg-page-in .2s ease both; }
+.osg-account-menu { animation: osg-page-in .15s ease both; }
+
+@media (max-width: 720px) {
+  .osg-help-btn { width: 36px; height: 36px; }
+}

@@ -71,7 +71,7 @@ export default function LinkGamesPage() {
     <AppShell>
       <section className="osg-link-games">
         <header className="osg-link-games-head">
-          <div><h1>Link Games</h1><p>Shared games for two linked machines{ATARIST_LINK_ENABLED ? ': Amiga, and Atari ST (experimental)' : ''}.</p></div>
+          <div><span className="osg-eyebrow">Two machines, one game</span><h1>Link Games</h1><p>Shared games for two linked machines{ATARIST_LINK_ENABLED ? ': Amiga, and Atari ST (experimental)' : ''}.</p></div>
           {isAdmin ? <button type="button" onClick={() => setUploadOpen((open) => !open)} aria-expanded={uploadOpen}>{uploadOpen ? 'Close upload' : 'Upload game'}</button> : null}
         </header>
         <p>Choose a game, host a room and share its code. Both players load the same disk automatically. Amiga games use each player's saved A500 Kickstart; Atari ST games use each player's saved TOS, or the built-in EmuTOS.</p>

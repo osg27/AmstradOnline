@@ -167,6 +167,7 @@ function AccountMenu() {
         <div className="osg-account-menu" role="menu">
           <div className="osg-account-name">{username}</div>
           <button type="button" role="menuitem" onClick={() => navigate('/profile')}><i className="bi bi-person-fill" aria-hidden="true" />Profile</button>
+          <button type="button" role="menuitem" onClick={() => navigate('/help')}><i className="bi bi-question-circle-fill" aria-hidden="true" />How it works</button>
           <button type="button" role="menuitem" onClick={() => navigate('/my-local-games')}><i className="bi bi-folder-fill" aria-hidden="true" />Manage game files</button>
           {isAdmin || isTester ? (
             <button type="button" role="menuitem" onClick={() => navigate('/feedback')}><i className="bi bi-chat-square-text-fill" aria-hidden="true" />Feedback{feedbackCount ? <span className="osg-count">{feedbackCount}</span> : null}</button>
@@ -281,6 +282,9 @@ export default function AppShell({ children, className = '' }) {
             ))}
           </nav>
           <div className="osg-top-actions">
+            <NavLink to="/help" className="osg-help-btn" aria-label="Help and how it works" title="Help">
+              <i className="bi bi-question-lg" aria-hidden="true" />
+            </NavLink>
             <button type="button" className="secondary osg-join" onClick={() => setJoinOpen(true)}>
               <i className="bi bi-box-arrow-in-right" aria-hidden="true" />
               <span>Join with code</span>

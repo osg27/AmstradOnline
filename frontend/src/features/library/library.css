@@ -178,3 +178,10 @@ html.osg-locked, html.osg-locked body { overflow: hidden; }
 @media (hover: hover) and (pointer: fine) {
   .osg-lib-chips { flex-wrap: wrap; overflow-x: visible; }
 }
+
+/* Polish: gentle entrance for the grid and a calmer Add games button on phones. */
+.osg-lib .osg-picks, .osg-lib-grid { animation: osg-page-in .3s ease both; }
+@media (max-width: 560px) {
+  .osg-lib-head { flex-wrap: wrap; align-items: flex-start; }
+  .osg-lib-add { width: 100%; }
+}

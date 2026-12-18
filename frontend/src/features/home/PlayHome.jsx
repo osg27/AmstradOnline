@@ -7,6 +7,7 @@ import StartSystemSheet from './StartSystemSheet';
 import LibraryPicks from './LibraryPicks';
 import RecentlyPlayed, { LastPlayedHero } from './RecentlyPlayed';
 import RoomInvitesBanner from './RoomInvitesBanner';
+import GettingStarted from '../help/GettingStarted';
 import TournamentSpotlight from './TournamentSpotlight';
 import { systemFamily } from './systemCapabilities';
 import {
@@ -120,6 +121,7 @@ export default function PlayHome({ roles }) {
   return (
     <div className="osg-home">
       <RoomInvitesBanner />
+      <GettingStarted ready={ready} hasGames={Boolean(readLibraryGameCount())} hasPlayed={history.entries.length > 0} />
 
       <section className="osg-hero-row" aria-label="Pick up where you left off">
         {ready ? (
