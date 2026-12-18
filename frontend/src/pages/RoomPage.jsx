@@ -7220,7 +7220,10 @@ export default function RoomPage() {
       setStatus('Loading demo');
       // The Amiga launcher posts ready only once the PUAE core is really running the game. A canvas
       // existing is not enough (it is also there while the launcher waits for a Kickstart ROM).
-      const emulatorRunning = waitForProtectedEmulatorReady();
+      // Only the Amiga launcher reports that. Other emulators have no such message, so for them the
+      // game counts as running once its canvas is up and has had a moment to settle.
+      const waitsForReadyMessage = pending.roomSystem === 'amiga' || pending.roomSystem === 'amiga_aga';
+      const emulatorRunning = waitsForReadyMessage ? waitForProtectedEmulatorReady() : Promise.resolve();
       emulatorRunning.catch(() => {});
       const loaded = await handleDiskSelected({ target: { files: [file], dataset: {}, value: '' } });
       file = null;
@@ -7229,6 +7232,7 @@ export default function RoomPage() {
       if (!hostStartedRef.current && !hostStartingRef.current) await startHostSession();
       await emulatorRunning;
       await waitForEmulatorCanvas(emulatorFrameRef.current);
+      if (!waitsForReadyMessage) await new Promise((resolve) => { window.setTimeout(resolve, 3000); });
       if (isCancelled()) throw new Error('cancelled');
       // Only now, with the game running, does the server start the demo clock.
       const started = await reportProtectedLoaded(grant.session_id);

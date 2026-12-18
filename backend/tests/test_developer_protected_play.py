@@ -194,11 +194,12 @@ class ProtectedPlayTests(unittest.TestCase):
         self.assertFalse(grant['preview'])
         self.assertEqual(grant['allowance_seconds'], 10)
 
-    def test_only_audited_systems_can_be_played(self):
+    def test_every_uploadable_system_is_playable_and_maps_to_its_own_room(self):
+        from app.protected.registry import CORES
+        self.assertEqual(set(routes.PLAYABLE_ROOM_SYSTEMS), set(CORES))
+        self.assertTrue(all(key == value for key, value in routes.PLAYABLE_ROOM_SYSTEMS.items()))
         nes = self.upload('g.nes', b'NES\x1a' + b'0' * 20, system='nes')
-        response = self.start(game=nes)[0]
-        self.assertEqual(response.status_code, 403)
-        self.assertIn('not enabled', response.json()['detail'])
+        self.assertEqual(self.start(game=nes)[0].status_code, 200)
 
     def test_legacy_unencrypted_upload_asks_for_reupload(self):
         legacy = DeveloperGame(id='e' * 32, owner_id=2, title='Old', system='amiga', asset_key='a' * 32, asset_hash='h',

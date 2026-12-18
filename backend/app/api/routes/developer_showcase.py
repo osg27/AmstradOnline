@@ -24,8 +24,8 @@ from app.protected.storage import (MAX_UPLOAD, artwork_file, delete_asset, encry
                                    safe_relative, store_upload, write_artwork)
 
 # Systems whose emulator/loader paths have been audited for protected play.
-# Developer system id -> RoomPage system. Enable others one at a time.
-PLAYABLE_ROOM_SYSTEMS = {'amiga': 'amiga'}
+# Developer system id -> RoomPage system. Every uploadable system maps to the room of the same name.
+PLAYABLE_ROOM_SYSTEMS = {key: key for key in CORES}
 STARTUP_SECONDS = 150            # time allowed to download, decrypt and load before the demo clock starts
 MAX_SESSION_SECONDS = 12 * 3600  # ceiling for unlimited/preview sessions
 MAX_CONTENT_FETCHES = 2          # one retry for a dropped connection
