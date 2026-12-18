@@ -49,3 +49,5 @@
 .discover-card .dev-meta{font-size:13px;margin:0}
 .discover-card .discover-actions{justify-content:center;flex-direction:column;align-items:stretch;margin-top:6px}
 .discover-card .discover-actions button,.discover-card .discover-actions a{width:100%;box-sizing:border-box;text-align:center}
+
+.dev-plays { margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px; color: var(--osg-coin); }

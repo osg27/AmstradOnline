@@ -226,6 +226,21 @@ class ProtectedPlayTests(unittest.TestCase):
         self.assertEqual(self.db.get(DeveloperSession, sid).started_at, row.started_at)  # idempotent, no reset
         self.assertLessEqual(again['remaining_seconds'], started['remaining_seconds'])
 
+    def test_developers_and_admins_see_play_counts_that_ignore_own_tests(self):
+        def counts(url):
+            self.user = self.owner if 'portal' in url else self.admin
+            return {g['id']: (g['play_count'], g['player_count']) for g in self.client.get(url).json()['games']}
+        for user in (self.player, self.player, self.other):
+            sid = self.start(user=user)[0].json()['session_id']
+            self.client.post(f'/auth/developers/sessions/{sid}/started')
+        self.start(user=self.other)  # never loaded: not a play
+        sid = self.start(user=self.owner, mode='preview')[0].json()['session_id']
+        self.client.post(f'/auth/developers/sessions/{sid}/started')  # owner preview: not counted
+        self.assertEqual(counts('/auth/developers/portal')[self.game.id], (3, 2))
+        self.assertEqual(counts('/auth/developers/admin/games')[self.game.id], (3, 2))
+        self.user = self.player
+        self.assertNotIn('play_count', self.client.get('/auth/developers/games').json()['games'][0])
+
     def test_session_that_never_loads_times_out_and_cannot_download_or_start(self):
         sid = self.start()[0].json()['session_id']
         row = self.db.get(DeveloperSession, sid)

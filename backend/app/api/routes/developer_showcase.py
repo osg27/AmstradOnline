@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.api.routes.admin import get_current_user
 from app.api.routes.auth import is_admin_user
@@ -130,6 +131,24 @@ def serialize(game, db=None):
     return result
 
 
+def with_play_counts(items, db):
+    """Adds how often each game was really played. Only for developers and admins, never the public list.
+    A play is a demo session whose emulator loaded; the owner's own previews and tests do not count."""
+    ids = [item['id'] for item in items]
+    counts = {}
+    if ids:
+        rows = (db.query(DeveloperSession.game_id, func.count(DeveloperSession.id),
+                         func.count(func.distinct(DeveloperSession.user_id)))
+                .join(DeveloperGame, DeveloperGame.id == DeveloperSession.game_id)
+                .filter(DeveloperSession.game_id.in_(ids), DeveloperSession.started_at.isnot(None),
+                        DeveloperSession.preview.is_(False), DeveloperSession.user_id != DeveloperGame.owner_id)
+                .group_by(DeveloperSession.game_id).all())
+        counts = {game_id: (plays, players) for game_id, plays, players in rows}
+    for item in items:
+        item['play_count'], item['player_count'] = counts.get(item['id'], (0, 0))
+    return items
+
+
 def owned_game(game_id, user, db):
     game = db.get(DeveloperGame, game_id)
     if not game or (game.owner_id != user.id and not is_admin_user(user)):
@@ -180,7 +199,7 @@ def public_games(user=Depends(public_gate), db=Depends(get_db)):
 
 @router.get('/portal')
 def portal(user=Depends(require_developer), db=Depends(get_db)):
-    return {'games': [serialize(g, db) for g in db.query(DeveloperGame).filter_by(owner_id=user.id).all()]}
+    return {'games': with_play_counts([serialize(g, db) for g in db.query(DeveloperGame).filter_by(owner_id=user.id).all()], db)}
 
 
 @router.post('/games')
@@ -252,7 +271,7 @@ def edit_game(game_id: str, body: GameMetadata, user=Depends(require_developer),
 def review_games(user=Depends(get_current_user), db=Depends(get_db)):
     if not is_admin_user(user):
         raise HTTPException(403, 'Admin access required')
-    return {'games': [serialize(g, db) for g in db.query(DeveloperGame).all()]}
+    return {'games': with_play_counts([serialize(g, db) for g in db.query(DeveloperGame).all()], db)}
 
 
 @router.get('/admin/pending')

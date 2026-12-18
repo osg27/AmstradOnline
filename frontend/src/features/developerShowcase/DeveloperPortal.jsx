@@ -74,6 +74,7 @@ export default function DeveloperPortal() {
   const card = (game) => <article key={game.id}>
     {game.artwork_url && <AuthImage className="dev-card-art" src={game.artwork_url} alt={`${title(game)} artwork`} />}
     <h3>{title(game)}</h3><p>{SYSTEM_NAMES[game.system] || game.system}{game.developer ? ` · by ${game.developer}` : ''} · {game.approved ? 'Approved' : 'Awaiting review'} · {game.published ? 'Publication requested' : 'Private'}</p>
+    <p className="dev-plays" title="Real demo plays by other people. Your own previews and tests are not counted."><i className="bi bi-controller" aria-hidden="true" /> {game.play_count ?? 0} {game.play_count === 1 ? 'play' : 'plays'} · {game.player_count ?? 0} {game.player_count === 1 ? 'player' : 'players'}</p>
     <div className="dev-actions">
       <button disabled={busy || !game.room_system} onClick={() => play(game, 'preview')}>{game.room_system ? 'Private preview' : 'Playback coming soon for this system'}</button>
       {game.room_system && <button className="secondary" disabled={busy} onClick={() => play(game, 'demo')}>Test timed demo</button>}
