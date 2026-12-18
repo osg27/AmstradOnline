@@ -29,3 +29,15 @@
 .dev-end-buy:hover{filter:brightness(1.07)}
 .dev-end-more{margin-top:12px;background:transparent;color:#fff;border:1px solid var(--line-strong)}
 .dev-end-more:hover{background:rgba(255,255,255,.06)}
+
+/* Tidy cards and checkbox rows on the developer and review pages */
+.developer-shell h2{margin:28px 0 4px;font-size:1.25rem}
+.developer-shell article{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin:0}
+.developer-shell article h3,.developer-shell article p{margin:0}
+.developer-shell article .dev-actions{margin-top:0}
+.developer-shell article form{width:100%;border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
+.developer-shell article form label{margin:8px 0}
+.developer-shell label:has(>input[type=checkbox]){display:flex;align-items:center;gap:10px;cursor:pointer}
+.developer-shell input[type=checkbox]{width:18px;height:18px;flex:none;margin:0}
+.developer-shell article form .dev-actions{border:0;padding:0;width:auto}
+.developer-shell article > .dev-actions:last-child{border-top:1px solid var(--line);padding-top:12px;width:100%}

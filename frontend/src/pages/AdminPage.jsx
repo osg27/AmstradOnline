@@ -15,6 +15,7 @@ function formatDate(value) {
 export default function AdminPage() {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [deletingUserId, setDeletingUserId] = useState(null);
   const [savingRoleUserId, setSavingRoleUserId] = useState(null);
@@ -120,6 +121,7 @@ export default function AdminPage() {
 
   async function toggleDeveloper(user) {
     setError('');
+    setNotice('');
     setSavingRoleUserId(user.id);
     try {
       const enabled = !user.developer;
@@ -133,6 +135,7 @@ export default function AdminPage() {
           item.id === user.id ? { ...item, developer: enabled } : item
         )),
       }));
+      setNotice(enabled ? `${user.username} is now a developer.` : `${user.username} is no longer a developer.`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -220,6 +223,8 @@ export default function AdminPage() {
 
             <div className="panel admin-users-panel">
               <h2>Users</h2>
+              {error ? <p className="error" role="alert">{error}</p> : null}
+              {notice ? <p role="status">{notice}</p> : null}
               <div className="admin-table-wrap">
                 <table className="admin-table">
                   <thead>

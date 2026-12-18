@@ -74,8 +74,10 @@ export default function DeveloperPortal() {
   const card = (game) => <article key={game.id}>
     {game.artwork_url && <AuthImage className="dev-card-art" src={game.artwork_url} alt={`${title(game)} artwork`} />}
     <h3>{title(game)}</h3><p>{SYSTEM_NAMES[game.system] || game.system}{game.developer ? ` · by ${game.developer}` : ''} · {game.approved ? 'Approved' : 'Awaiting review'} · {game.published ? 'Publication requested' : 'Private'}</p>
-    <button disabled={busy || !game.room_system} onClick={() => play(game, 'preview')}>{game.room_system ? 'Private preview' : 'Playback coming soon for this system'}</button>
-    {game.room_system && <button className="secondary" disabled={busy} onClick={() => play(game, 'demo')}>Test timed demo</button>}
+    <div className="dev-actions">
+      <button disabled={busy || !game.room_system} onClick={() => play(game, 'preview')}>{game.room_system ? 'Private preview' : 'Playback coming soon for this system'}</button>
+      {game.room_system && <button className="secondary" disabled={busy} onClick={() => play(game, 'demo')}>Test timed demo</button>}
+    </div>
     <form onSubmit={event => { event.preventDefault(); const values = new FormData(event.currentTarget);
       action(() => apiFetch(base + '/games/' + game.id, { method: 'PUT', body: JSON.stringify({ title: game.title,
         description: game.description, purchase_url: values.get('purchase_url'), demo_seconds: values.get('unlimited') ? null : Number(values.get('demo_seconds')),

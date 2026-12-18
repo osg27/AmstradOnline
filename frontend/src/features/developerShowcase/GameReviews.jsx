@@ -55,8 +55,10 @@ export default function GameReviews() {
     {game.artwork_url && <AuthImage className="dev-card-art" src={game.artwork_url} alt={`${title(game)} artwork`} />}
     <h3>{title(game)}</h3>
     <p>{game.developer ? `by ${game.developer} · ` : ''}{game.system} · {game.approved ? 'Approved' : 'Awaiting review'} · {game.published ? 'Listing requested' : 'Not listed'}</p>
-    <button disabled={busy || !game.room_system} onClick={() => play(game, 'preview')}>{game.room_system ? 'Play (admin preview)' : 'Playback coming soon for this system'}</button>
-    {game.room_system && <button className="secondary" disabled={busy} onClick={() => play(game, 'demo')}>Test timed demo</button>}
+    <div className="dev-actions">
+      <button disabled={busy || !game.room_system} onClick={() => play(game, 'preview')}>{game.room_system ? 'Play (admin preview)' : 'Playback coming soon for this system'}</button>
+      {game.room_system && <button className="secondary" disabled={busy} onClick={() => play(game, 'demo')}>Test timed demo</button>}
+    </div>
     <div className="dev-actions">
       {!game.approved && <button disabled={busy} onClick={() => action(() => apiFetch(`${base}/games/${game.id}/approve`, { method: 'POST' }),
         game.published ? `"${title(game)}" approved. It is now listed on Discover New Games.` : `"${title(game)}" approved, but its developer has not requested a public listing yet.`, 'Could not approve')}>Approve game and listing</button>}
